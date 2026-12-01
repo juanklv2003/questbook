@@ -17,3 +17,18 @@ export function formatMaxPdfUploadSize(): string {
 export function cloudinaryAttachmentMaxBytes(): number {
   return Math.min(env.CLOUDINARY_MAX_PDF_BYTES, 7 * 1024 * 1024);
 }
+
+/** Max size (bytes) of one exam image, derived from `EXAM_IMAGE_MAX_MB` (default 8 MB). */
+export function examImageMaxBytes(): number {
+  return env.EXAM_IMAGE_MAX_MB * 1024 * 1024;
+}
+
+/** Human-readable max exam image size for API error messages. */
+export function formatExamImageMaxSize(): string {
+  return `${env.EXAM_IMAGE_MAX_MB} MB`;
+}
+
+/** Max PDF pages scanned for a single exam, derived from `EXAM_MAX_PDF_PAGES` (default 25). */
+export function examMaxPdfPages(): number {
+  return env.EXAM_MAX_PDF_PAGES;
+}

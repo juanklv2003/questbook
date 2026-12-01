@@ -3,16 +3,19 @@
 ## Delivery Context
 
 - Chain strategy: `stacked-to-main`
-- Current batch: **U1 / PR1** (tasks 1.1–1.2)
+- Current batch: **U2 / PR2** (tasks 1.3–1.5) — U1 / PR1 (1.1–1.2) already complete.
 - Mode: Standard (no test runner; `strict_tdd: false`)
-- Batch scope: migration script + `initDb` tables only. No later tasks.
+- Batch scopes: U1 = migration script + `initDb` tables. U2 = config/env/limits/schemaGuard + `modules/exams/domain` entities/zod/ports. No later tasks.
 
 ## Completed Tasks (cumulative)
 
 - [x] 1.1 `scripts/migrateExams.ts`: create `exams`/`exam_items`/`exam_attempts` + indexes; `--down` drops in FK order; add `migrate:exams` script.
 - [x] 1.2 `scripts/initDb.ts`: add three tables (and indexes) for fresh installs.
+- [x] 1.3 `config/schemaGuard.ts` guards `exams.mode`/`exam_items.reference`/`exam_attempts.status`; `config/env.ts` adds `EXAM_MAX_ITEMS=20`, `EXAM_IMAGE_MAX_MB=8`, `EXAM_MAX_PDF_PAGES=25`, `EXAM_ANSWER_MAX_CHARS=2000`, `AI_EXAM_TIMEOUT_MS`, `AI_EXAM_TOTAL_TIMEOUT_MS`.
+- [x] 1.4 `config/uploadLimits.ts` exam file limits (`examImageMaxBytes`, `formatExamImageMaxSize`, `examMaxPdfPages`); `core/middlewares/rateLimits.ts` `examGenerateLimiter` 3/h + `examGradeLimiter` 30/h.
+- [x] 1.5 `modules/exams/domain`: `Exam`/`ExamItem`/`ExamAttempt` entities + zod (discriminated written/test shapes), ports `IExamRepository`, `IExamAttemptRepository`, `IExamImageStoragePort`, `IExamGeneratorPort`, `IExamGraderPort`, `IPdfImageExtractorPort`. No infra.
 
-Progress: **2/27 tasks complete.**
+Progress: **5/27 tasks complete.**
 
 ## Files Changed
 
@@ -21,14 +24,43 @@ Progress: **2/27 tasks complete.**
 | `backend/src/scripts/migrateExams.ts` | Created | Idempotent `CREATE TABLE IF NOT EXISTS` for `exams`, `exam_items`, `exam_attempts`; indexes; `--down` drops `exam_attempts` → `exam_items` → `exams`. |
 | `backend/src/scripts/initDb.ts` | Modified | Added the same three tables + indexes in dependency order after `study_sessions`. |
 | `backend/package.json` | Modified | Added `"migrate:exams": "ts-node src/scripts/migrateExams.ts"`. |
-| `openspec/changes/image-exam-generator/tasks.md` | Modified | Marked 1.1 and 1.2 `[x]`. |
+| `backend/src/config/schemaGuard.ts` | Modified | Added `exams.mode`, `exam_items.reference`, `exam_attempts.status` to `REQUIRED_SCHEMA_COLUMNS` (warn-only startup guard). |
+| `backend/src/config/env.ts` | Modified | Added exam env keys + exported clamped values: `EXAM_MAX_ITEMS` (20), `EXAM_IMAGE_MAX_MB` (8), `EXAM_MAX_PDF_PAGES` (25), `EXAM_ANSWER_MAX_CHARS` (2000), `AI_EXAM_TIMEOUT_MS` (120_000), `AI_EXAM_TOTAL_TIMEOUT_MS` (300_000). |
+| `backend/src/config/uploadLimits.ts` | Modified | Derived exam file limits from env: `examImageMaxBytes()`, `formatExamImageMaxSize()`, `examMaxPdfPages()`. |
+| `backend/src/core/middlewares/rateLimits.ts` | Modified | Added `examGenerateLimiter` (3/h) and `examGradeLimiter` (30/h), reusing the shared `userOrIpKey` + `rateLimitJsonHandler` factory. |
+| `backend/src/modules/exams/domain/Exam.ts` | Created | `Exam` entity, `ExamMode`, `EXAM_MODES`, `examModeSchema`. |
+| `backend/src/modules/exams/domain/ExamImage.ts` | Created | Shared `ExamImage` (`data`/`mimeType`) used across ports. |
+| `backend/src/modules/exams/domain/ExamItem.ts` | Created | `ExamItem` entity (nullable per-mode row); `writtenExamItemContentSchema`, `testExamItemContentSchema`, discriminated `generatedExamItemSchema` with `correctIndex` range check. |
+| `backend/src/modules/exams/domain/ExamAttempt.ts` | Created | `ExamAttempt` entity + status; `testAnswerSchema`, `writtenAnswerSchema` (text bounded by `EXAM_ANSWER_MAX_CHARS`, score 0–100), discriminated `examAnswerSchema`. |
+| `backend/src/modules/exams/domain/IExamRepository.ts` | Created | Exam repo port (atomic create, owner-scoped reads, items). |
+| `backend/src/modules/exams/domain/IExamAttemptRepository.ts` | Created | Attempt repo port (create/read/saveAnswers/submit). |
+| `backend/src/modules/exams/domain/IExamImageStoragePort.ts` | Created | Private image storage port (upload/delete/fetch). |
+| `backend/src/modules/exams/domain/IExamGeneratorPort.ts` | Created | `generateItems(images, mode)` port. |
+| `backend/src/modules/exams/domain/IExamGraderPort.ts` | Created | `gradeWritten` port returning 0–100 + feedback/nuance/improvements. |
+| `backend/src/modules/exams/domain/IPdfImageExtractorPort.ts` | Created | `extractImages(pdf)` port returning `{ images, skipped }`. |
+| `openspec/changes/image-exam-generator/tasks.md` | Modified | Marked 1.1–1.2 (U1) and 1.3–1.5 (U2) `[x]`. |
 
-## Schema Implemented
+## Schema Implemented (U1)
 
 - `exams(id UUID PK, user_id UUID NOT NULL → users(id) ON DELETE CASCADE, name TEXT NOT NULL, mode VARCHAR(20) CHECK IN ('written','test') NOT NULL, item_count INT NOT NULL DEFAULT 0, skipped_count INT NOT NULL DEFAULT 0, created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP)`.
 - `exam_items(id UUID PK, exam_id UUID NOT NULL → exams(id) ON DELETE CASCADE, ordinal INT NOT NULL, image_public_id TEXT NOT NULL, image_format VARCHAR(20) NOT NULL, prompt TEXT NULL, options JSONB NULL, correct_index INT NULL, reference TEXT NULL, UNIQUE (exam_id, ordinal))`.
 - `exam_attempts(id UUID PK, exam_id UUID NOT NULL → exams(id) ON DELETE CASCADE, user_id UUID NOT NULL → users(id) ON DELETE CASCADE, status VARCHAR(20) DEFAULT 'in_progress' CHECK IN ('in_progress','submitted') NOT NULL, answers JSONB NOT NULL DEFAULT '{}'::jsonb, score INT NULL, max_score INT NULL, started_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP, finished_at TIMESTAMPTZ NULL)`.
 - Indexes: `idx_exams_user_created (user_id, created_at)`; `exam_items(exam_id, ordinal)` served by the `UNIQUE (exam_id, ordinal)` constraint; `idx_exam_attempts_exam_user_started (exam_id, user_id, started_at)`.
+
+## Config + Domain (U2)
+
+- Env (all clamped via existing `clampInt`): `EXAM_MAX_ITEMS=20`, `EXAM_IMAGE_MAX_MB=8`, `EXAM_MAX_PDF_PAGES=25`, `EXAM_ANSWER_MAX_CHARS=2000`, `AI_EXAM_TIMEOUT_MS=120_000`, `AI_EXAM_TOTAL_TIMEOUT_MS=300_000`.
+- Zod invariants: written item content = `{mode:'written', reference}` only (strict object rejects prompt/options/correctIndex); test item content = `{mode:'test', prompt, options≥2, correctIndex, reference}` with `correctIndex < options.length`; written answer score bounded `0–100`, text bounded by `EXAM_ANSWER_MAX_CHARS`; test answer carries `selectedIndex`. No pass/fail field; unanswered is a session-layer score of 0.
+
+## Work Unit Evidence (U2 / PR2)
+
+| Evidence | Value |
+|---|---|
+| Focused test command and exact result | `npm run build --prefix backend` → exit code **0**; `tsc` compiled with no errors (`npm notice run tsc`, `BUILD_EXIT=0`). |
+| Runtime harness command/scenario and exact result | `N/A — config and domain types only; no runtime boundary in this unit` (no route, use case, storage, extraction, or AI adapter added). |
+| Rollback boundary | Revert only the U2 config/domain edits: `backend/src/config/{env,schemaGuard,uploadLimits}.ts`, `backend/src/core/middlewares/rateLimits.ts`, and delete `backend/src/modules/exams/domain/**`. U1 migration files remain intact. |
+
+Authored lines: ~78 insertions across the 4 config files + ~237 lines across the 10 new domain files ≈ **315 authored additions** (within the 250–400 U2 budget).
 
 ## Work Unit Evidence (U1 / PR1)
 
@@ -40,12 +72,14 @@ Progress: **2/27 tasks complete.**
 
 ## Deviations from Design
 
-- `exam_items(exam_id, ordinal)` index is realized via the required `UNIQUE (exam_id, ordinal)` constraint (identical btree on the same columns) instead of a separate redundant `CREATE INDEX`. This satisfies both the uniqueness requirement and the design's index requirement without a duplicate index. No behavioral deviation.
+- (U1) `exam_items(exam_id, ordinal)` index is realized via the required `UNIQUE (exam_id, ordinal)` constraint (identical btree on the same columns) instead of a separate redundant `CREATE INDEX`. Satisfies the uniqueness + index requirements without a duplicate index. No behavioral deviation.
+- (U2) The design names `AI_EXAM_*_TIMEOUT_MS` as a glob only. Implemented the two-timeout pair mirroring the established deck convention: `AI_EXAM_TIMEOUT_MS` (per vision/grading call) and `AI_EXAM_TOTAL_TIMEOUT_MS` (total generation). No invented alias beyond this pair.
+- (U2) Design's `/health` exposure of the new limits is deferred. `app.ts` (health payload + router mount) is assigned to task 3.5, outside this batch; the values are already available via `env` for that step. No route/files touched here.
 
 ## Issues Found
 
-- None. Static review only; migration intentionally not executed (see runtime harness note).
+- None blocking. U1 SQL and U2 types verified by compile only (no runtime execution, by design of these units).
 
 ## Remaining Tasks
 
-- [ ] 1.3–1.5 (U2 / PR2), then Phases 2–6 (U3–U12). Not part of this batch.
+- [ ] 2.1–2.3 (U3/U4 extraction), then Phases 3–6 (U5–U12). Not part of this batch.

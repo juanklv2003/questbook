@@ -79,3 +79,33 @@ export const aiEvaluateLimiter = rateLimit({
   handler: rateLimitJsonHandler,
   message: 'Demasiadas evaluaciones en poco tiempo. Haz una pausa e inténtalo de nuevo.',
 });
+
+/**
+ * Image exam generation (per authenticated user, fallback IP): 3 per hour.
+ *
+ * Vision calls are far more expensive than text generation, so the budget is
+ * tighter than deck generation. `skipFailedRequests` keeps a quota/saturation
+ * error from spending one of the three tokens.
+ */
+export const examGenerateLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 3,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skipFailedRequests: true,
+  keyGenerator: userOrIpKey,
+  handler: rateLimitJsonHandler,
+  message: 'Has generado demasiados exámenes en poco tiempo. Inténtalo más tarde.',
+});
+
+/** AI grading of written exam answers (per user): 30 per hour. */
+export const examGradeLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000,
+  max: 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skipFailedRequests: true,
+  keyGenerator: userOrIpKey,
+  handler: rateLimitJsonHandler,
+  message: 'Demasiadas correcciones en poco tiempo. Haz una pausa e inténtalo de nuevo.',
+});

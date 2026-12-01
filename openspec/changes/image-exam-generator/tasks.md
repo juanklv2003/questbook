@@ -36,9 +36,9 @@ Tests: B=`npm run build --prefix backend` · L=`npm run lint --prefix frontend` 
 
 - [x] 1.1 `scripts/migrateExams.ts`: create `exams`/`exam_items`/`exam_attempts`+indexes; `--down` drops FK order; add `migrate:exams` script.
 - [x] 1.2 `scripts/initDb.ts`: add three tables.
-- [ ] 1.3 `config/schemaGuard.ts` `exams.mode`/`exam_items.reference`/`exam_attempts.status`; `config/env.ts` `EXAM_MAX_ITEMS=20`,`EXAM_IMAGE_MAX_MB=8`,`EXAM_MAX_PDF_PAGES=25`,`AI_EXAM_*_TIMEOUT_MS`,`EXAM_ANSWER_MAX_CHARS=2000`.
-- [ ] 1.4 `config/uploadLimits.ts` limits; `core/middlewares/rateLimits.ts` `examGenerateLimiter`3/h,`examGradeLimiter`30/h.
-- [ ] 1.5 `modules/exams/domain`: `Exam`/`ExamItem`/`ExamAttempt`, zod, ports `IExamRepository`,`IExamAttemptRepository`,`IExamImageStoragePort`,`IExamGeneratorPort`,`IExamGraderPort`,`IPdfImageExtractorPort`.
+- [x] 1.3 `config/schemaGuard.ts` `exams.mode`/`exam_items.reference`/`exam_attempts.status`; `config/env.ts` `EXAM_MAX_ITEMS=20`,`EXAM_IMAGE_MAX_MB=8`,`EXAM_MAX_PDF_PAGES=25`,`AI_EXAM_*_TIMEOUT_MS`,`EXAM_ANSWER_MAX_CHARS=2000`.
+- [x] 1.4 `config/uploadLimits.ts` limits; `core/middlewares/rateLimits.ts` `examGenerateLimiter`3/h,`examGradeLimiter`30/h.
+- [x] 1.5 `modules/exams/domain`: `Exam`/`ExamItem`/`ExamAttempt`, zod, ports `IExamRepository`,`IExamAttemptRepository`,`IExamImageStoragePort`,`IExamGeneratorPort`,`IExamGraderPort`,`IPdfImageExtractorPort`.
 
 ## Phase 2: Extraction
 
