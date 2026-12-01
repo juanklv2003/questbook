@@ -1,0 +1,78 @@
+# Tasks: Image Exam Generator
+
+## Review Workload Forecast
+
+Estimated 3100–4500 changed lines; 12 work units (U6/U8/U10/U11 sub-split if >400).
+
+```text
+Decision needed before apply: Yes
+Chained PRs recommended: Yes
+Chain strategy: stacked-to-main
+400-line budget risk: High
+```
+
+### Work Units
+
+Tests: B=`npm run build --prefix backend` · L=`npm run lint --prefix frontend` · F=`npm run build --prefix frontend`
+
+|Unit (tasks)|PR|Lines|Test|Harness|Rollback|
+|---|---|---|---|---|---|
+|U1 migration+tables+initDb (1.1-1.2)|PR1|200-250|B|migrate+`--down`|revert+`--down`|
+|U2 config/env/limits/ports+zod (1.3-1.5)|PR2|250-400|B|N/A: config only|revert|
+|U3 magic bytes+normalizer (2.1-2.2)|PR3|150-250|B|N/A: covered in U7|revert infra|
+|U4 worker images+extractor (2.3)|PR4|250-400|B|PDF→images+skipped|revert worker|
+|U5 vision LLM+generator (3.1-3.2)|PR5|250-400|B|sample images→items|revert AI|
+|U6 storage+use case+cleanup (3.3-3.4)|PR6|350-450|B|fail→no partial|revert storage/useCase|
+|U7 create/read/image routes+mount (3.5-3.6)|PR7|250-400|B|curl mixed/422/403|revert routes|
+|U8 grader+session use cases (4.1-4.2)|PR8|350-450|B|grading fail keeps attempt|revert grader/session|
+|U9 attempt/answers/submit/review HTTP (4.3-4.4)|PR9|250-400|B|curl submit=0/403|revert routes|
+|U10 FE generation (5.1-5.4)|PR10|350-450|L|UI create mixed|revert FE gen|
+|U11 FE session (6.1-6.3)|PR11|350-450|F|UI take/retake/review|revert FE session|
+|U12 docs+final verification (6.4-6.5)|PR12|100-200|B+F|full curl+UI matrix|revert docs|
+
+`feature-branch-chain`: PR1 base=tracker; PRn base=PR(n-1).
+
+## Phase 1: Foundation
+
+- [x] 1.1 `scripts/migrateExams.ts`: create `exams`/`exam_items`/`exam_attempts`+indexes; `--down` drops FK order; add `migrate:exams` script.
+- [x] 1.2 `scripts/initDb.ts`: add three tables.
+- [ ] 1.3 `config/schemaGuard.ts` `exams.mode`/`exam_items.reference`/`exam_attempts.status`; `config/env.ts` `EXAM_MAX_ITEMS=20`,`EXAM_IMAGE_MAX_MB=8`,`EXAM_MAX_PDF_PAGES=25`,`AI_EXAM_*_TIMEOUT_MS`,`EXAM_ANSWER_MAX_CHARS=2000`.
+- [ ] 1.4 `config/uploadLimits.ts` limits; `core/middlewares/rateLimits.ts` `examGenerateLimiter`3/h,`examGradeLimiter`30/h.
+- [ ] 1.5 `modules/exams/domain`: `Exam`/`ExamItem`/`ExamAttempt`, zod, ports `IExamRepository`,`IExamAttemptRepository`,`IExamImageStoragePort`,`IExamGeneratorPort`,`IExamGraderPort`,`IPdfImageExtractorPort`.
+
+## Phase 2: Extraction
+
+- [ ] 2.1 `modules/exams/infra/magicBytes.ts`: validate jpg/png/webp magic bytes+size.
+- [ ] 2.2 `modules/exams/infra/imageNormalizer.ts`: `@napi-rs/canvas` JPEG 1600px q82.
+- [ ] 2.3 `workers/pdfExtractWorker.ts`+`PdfTextExtractor.ts`: `images` mode (`paintImageXObject`,`getScreenshot` fallback), page caps, skipped count.
+
+## Phase 3: Generation + routes
+
+- [ ] 3.1 `core/ai/generateLlmText.ts`: `generateVisionLlmText` (`inlineData`), reuse `GeminiFailover`, `thinkingBudget:0`, JSON parse failure → one repair retry.
+- [ ] 3.2 `modules/exams/infra/GeminiExamGenerator.ts`: 4 images/call, zod+salvage, per-mode shape.
+- [ ] 3.3 `modules/exams/infra/CloudinaryExamImageStorage.ts`: `image`/`authenticated` upload+delete.
+- [ ] 3.4 `modules/exams/useCases/GenerateExamUseCase.ts`: validate→extract→dedupe/cap→upload→generate→tx insert; best-effort cleanup; no partial exam.
+- [ ] 3.5 `modules/exams/http/ExamRouter.ts`+`ExamController.ts`+multer: POST/GET `/exams`, GET `/exams/:id`, owner-checked image stream; mount `app.ts`.
+- [ ] 3.6 Verify: curl mixed, bad type 400, item cap, no image 422 (nothing saved), non-owner 403; `npm run build --prefix backend`.
+
+## Phase 4: Session + grading
+
+- [ ] 4.1 `modules/exams/infra/GeminiExamGrader.ts`: 0–100+feedback/nuance/improvements; failure stores nothing.
+- [ ] 4.2 `modules/exams/useCases`: StartAttempt, SaveTestAnswer(`correct_index`), SaveWrittenAnswer, SubmitAttempt(unanswered=0), GetAttemptReview, ListHistory, Retake.
+- [ ] 4.3 `modules/exams/http`: attempts/answers/submit routes, owner checks, answer bounds, keys hidden pre-submit.
+- [ ] 4.4 Verify: curl submit=0, grading failure keeps attempt, retake keeps history, non-owner 403.
+
+## Phase 5: Frontend generation
+
+- [ ] 5.1 `frontend/src/types/index.ts`: Exam/ExamItem/ExamAttempt DTOs.
+- [ ] 5.2 `frontend/src/hooks/useExamGenerator.ts`,`components/containers/ExamGeneratorContainer.tsx`,`lib/uploadConfig.ts` limits.
+- [ ] 5.3 `components/organisms/ExamUploader.tsx`, drawer tab `CreateDeckDrawer`, `BookCard.kind`.
+- [ ] 5.4 `i18n/es.ts`+`en.ts` exam keys; `npm run lint --prefix frontend`.
+
+## Phase 6: Frontend session + docs
+
+- [ ] 6.1 `frontend/src/hooks/useExamSession.ts`,`components/containers/ExamSessionContainer.tsx`.
+- [ ] 6.2 `components/organisms/ExamPlayer.tsx` (written image-only / test MCQ), `ExamReview.tsx`, results/history.
+- [ ] 6.3 `i18n/es.ts`+`en.ts` session keys; `npm run build --prefix frontend`.
+- [ ] 6.4 Verification: both builds, lint, UI mixed/retake/review; threat: magic bytes, owner 403, orphan cleanup, XSS (React escaping).
+- [ ] 6.5 Docs: `docs/project-context.md`,`docs/DEPLOYMENT.md`,`.env.example`(both).
