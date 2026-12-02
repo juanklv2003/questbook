@@ -1,9 +1,33 @@
 export const es = {
+  examGenerator: 'Generador de Exámenes',
+  modeWritten: 'Modo Written',
+  modeTest: 'Modo Test',
+  selectMode: 'Seleccionar modo',
+  uploadImages: 'Subir imágenes',
+  generateExam: 'Generar Examen',
+  examCreated: 'Examen creado',
   error: 'Error',
-  exito: 'Éxito',
+  noImages: 'Añade al menos una imagen',
+  maxImages: 'Máximo {0} imágenes por examen',
+  nameRequired: 'El nombre del examen es requerido',
+  success: 'Éxito',
   retry: 'Reintentar',
   review: 'Revisión',
-  nav: {
-    exam: 'Examen'
-  }
-};\n\nexport const en = {\n  examGenerator: 'Exam Generator',\n  modeWritten: 'Written Mode',\n  modeTest: 'Test Mode',\n  selectMode: 'Select Mode',\n  uploadImages: 'Upload Images',\n  generateExam: 'Generate Exam',\n  examCreated: 'Exam Created',\n  error: 'Error',\n  noImages: 'Add at least one image',\n  maxImages: 'Maximum {0} images per exam',\n  nameRequired: 'Exam name is required',\n  success: 'Success',\n  retry: 'Retry',\n  review: 'Review'\n};\n
+};
+
+export const en = {
+  examGenerator: 'Exam Generator',
+  modeWritten: 'Written Mode',
+  modeTest: 'Test Mode',
+  selectMode: 'Select Mode',
+  uploadImages: 'Upload Images',
+  generateExam: 'Generate Exam',
+  examCreated: 'Exam Created',
+  error: 'Error',
+  noImages: 'Add at least one image',
+  maxImages: 'Maximum {0} images per exam',
+  nameRequired: 'Exam name is required',
+  success: 'Success',
+  retry: 'Retry',
+  review: 'Review',
+};
