@@ -66,7 +66,7 @@ function readRawItems(value: unknown): unknown[] {
     const items = (value as Record<string, unknown>).items;
     if (Array.isArray(items)) return items;
   }
-  return [];
+  throw generationFailed('model reply had no items array');
 }
 
 /**
@@ -91,7 +91,7 @@ function normalizeRawItem(mode: ExamMode, raw: unknown): unknown {
   };
 }
 
-/** Returns the validated item, or `null` when the model output cannot be salvaged. */
+/** Returns the validated item, or `null` when the model output does not match the mode's schema. */
 function toGeneratedItem(mode: ExamMode, raw: unknown): GeneratedExamItem | null {
   const parsed = generatedExamItemSchema.safeParse(normalizeRawItem(mode, raw));
   return parsed.success ? parsed.data : null;
@@ -101,17 +101,20 @@ function toGeneratedItem(mode: ExamMode, raw: unknown): GeneratedExamItem | null
  * Gemini vision adapter for exam item generation.
  *
  * Sends the images in batches of four and validates every returned item against
- * the mode's discriminated schema. Items the model cannot produce validly are
- * dropped (and logged) instead of failing the whole exam; a batch-level failure
- * (quota, overload, timeout, unrepairable JSON) propagates so the use case can
- * persist nothing.
+ * the mode's discriminated schema. The contract is exactly one item per image,
+ * in input order: a missing or invalid position fails the whole generation
+ * instead of being dropped, so the use case persists nothing. Batch-level
+ * failures (quota, overload, timeout, unparseable JSON) propagate the same way.
  */
 export class GeminiExamGenerator implements IExamGeneratorPort {
   constructor(private readonly gemini: GeminiFailover) {}
 
   async generateItems(images: ExamImage[], mode: ExamMode): Promise<GeneratedExamItem[]> {
+    if (images.length === 0) {
+      throw generationFailed('no images to generate');
+    }
+
     const generated: GeneratedExamItem[] = [];
-    let dropped = 0;
 
     for (let offset = 0; offset < images.length; offset += IMAGES_PER_CALL) {
       const batch = images.slice(offset, offset + IMAGES_PER_CALL);
@@ -119,22 +122,15 @@ export class GeminiExamGenerator implements IExamGeneratorPort {
 
       for (let index = 0; index < batch.length; index += 1) {
         const item = toGeneratedItem(mode, rawItems[index]);
-        if (item) {
-          generated.push(item);
-        } else {
-          dropped += 1;
+        if (!item) {
+          throw generationFailed(
+            `item ${offset + index + 1} of ${images.length} failed validation`
+          );
         }
+        generated.push(item);
       }
     }
 
-    if (generated.length === 0) {
-      throw generationFailed('no item passed validation');
-    }
-    if (dropped > 0) {
-      console.warn(
-        `[exam-generator] dropped ${dropped} image(s) that produced no valid ${mode} item.`
-      );
-    }
     return generated;
   }
 

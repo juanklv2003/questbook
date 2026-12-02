@@ -23,14 +23,16 @@ Tests: B=`npm run build --prefix backend` · L=`npm run lint --prefix frontend` 
 |U4 worker images+extractor (2.3)|PR4|250-400|B|PDF→images+skipped|revert worker|
 |U5 vision LLM+generator (3.1-3.2)|PR5|250-400|B|sample images→items|revert AI|
 |U6 storage+use case+cleanup (3.3-3.4)|PR6|350-450|B|fail→no partial|revert storage/useCase|
-|U7 create/read/image routes+mount (3.5-3.6)|PR7|250-400|B|curl mixed/422/403|revert routes|
-|U8 grader+session use cases (4.1-4.2)|PR8|350-450|B|grading fail keeps attempt|revert grader/session|
-|U9 attempt/answers/submit/review HTTP (4.3-4.4)|PR9|250-400|B|curl submit=0/403|revert routes|
-|U10 FE generation (5.1-5.4)|PR10|350-450|L|UI create mixed|revert FE gen|
-|U11 FE session (6.1-6.3)|PR11|350-450|F|UI take/retake/review|revert FE session|
-|U12 docs+final verification (6.4-6.5)|PR12|100-200|B+F|full curl+UI matrix|revert docs|
+|U7 exam repository (3.5)|PR7|250-350|B|N/A: no disposable DB|revert repo|
+|U8 create/read/image routes+mount (3.6-3.7)|PR8|250-400|B|curl mixed/422/403|revert routes|
+|U9 attempt repository+grader (4.1-4.2)|PR9|350-450|B|stub grader→0-100|revert repo/grader|
+|U10 session use cases (4.3)|PR10|350-450|B|stub grader, in-memory repo|revert use cases|
+|U11 attempt/answers/submit/review HTTP (4.4-4.5)|PR11|250-400|B|curl submit=0/403|revert routes|
+|U12 FE generation (5.1-5.4)|PR12|350-450|L|UI create mixed|revert FE gen|
+|U13 FE session (6.1-6.3)|PR13|350-450|F|UI take/retake/review|revert FE session|
+|U14 docs+final verification (6.4-6.5)|PR14|100-200|B+F|full curl+UI matrix|revert docs|
 
-`feature-branch-chain`: PR1 base=tracker; PRn base=PR(n-1).
+Chain strategy: `stacked-to-main` — every PR targets `main` and merges in order (PR1 first).
 
 ## Phase 1: Foundation
 
@@ -49,18 +51,20 @@ Tests: B=`npm run build --prefix backend` · L=`npm run lint --prefix frontend` 
 ## Phase 3: Generation + routes
 
 - [x] 3.1 `core/ai/generateLlmText.ts`: `generateVisionLlmText` (`inlineData`), reuse `GeminiFailover`, `thinkingBudget:0`, JSON parse failure → one repair retry.
-- [x] 3.2 `modules/exams/infra/GeminiExamGenerator.ts`: 4 images/call, zod+salvage, per-mode shape.
-- [ ] 3.3 `modules/exams/infra/CloudinaryExamImageStorage.ts`: `image`/`authenticated` upload+delete.
-- [ ] 3.4 `modules/exams/useCases/GenerateExamUseCase.ts`: validate→extract→dedupe/cap→upload→generate→tx insert; best-effort cleanup; no partial exam.
-- [ ] 3.5 `modules/exams/http/ExamRouter.ts`+`ExamController.ts`+multer: POST/GET `/exams`, GET `/exams/:id`, owner-checked image stream; mount `app.ts`.
-- [ ] 3.6 Verify: curl mixed, bad type 400, item cap, no image 422 (nothing saved), non-owner 403; `npm run build --prefix backend`.
+- [x] 3.2 `modules/exams/infra/GeminiExamGenerator.ts`: 4 images/call, per-mode shape, validated per item; exactly one item per image (all-or-nothing).
+- [x] 3.3 `modules/exams/infra/CloudinaryExamImageStorage.ts`: `image`/`authenticated` upload+fetch+delete.
+- [x] 3.4 `modules/exams/useCases/GenerateExamUseCase.ts`: validate→dedupe→cap→generate (total budget)→upload→tx insert; best-effort cleanup; no partial exam.
+- [ ] 3.5 `modules/exams/infra/PostgresExamRepository.ts`: `create` in one transaction (exam + all items, ordinals from array order), `findByIdForUser`, `findItems`, `findItemById`, `findAllByUser`.
+- [ ] 3.6 `modules/exams/http/ExamRouter.ts`+`ExamController.ts`+multer: POST/GET `/exams`, GET `/exams/:id`, owner-checked image stream; mount `app.ts`.
+- [ ] 3.7 Verify: curl mixed, bad type 400, item cap, no image 422 (nothing saved), non-owner 403; `npm run build --prefix backend`.
 
 ## Phase 4: Session + grading
 
-- [ ] 4.1 `modules/exams/infra/GeminiExamGrader.ts`: 0–100+feedback/nuance/improvements; failure stores nothing.
-- [ ] 4.2 `modules/exams/useCases`: StartAttempt, SaveTestAnswer(`correct_index`), SaveWrittenAnswer, SubmitAttempt(unanswered=0), GetAttemptReview, ListHistory, Retake.
-- [ ] 4.3 `modules/exams/http`: attempts/answers/submit routes, owner checks, answer bounds, keys hidden pre-submit.
-- [ ] 4.4 Verify: curl submit=0, grading failure keeps attempt, retake keeps history, non-owner 403.
+- [ ] 4.1 `modules/exams/infra/PostgresExamAttemptRepository.ts`: create, owner-scoped read, saveAnswers, submit (score/max/status/finished_at).
+- [ ] 4.2 `modules/exams/infra/GeminiExamGrader.ts`: 0–100+feedback/nuance/improvements; failure stores nothing.
+- [ ] 4.3 `modules/exams/useCases`: StartAttempt, SaveTestAnswer(`correct_index`), SaveWrittenAnswer, SubmitAttempt(unanswered=0), GetAttemptReview, ListHistory, Retake.
+- [ ] 4.4 `modules/exams/http`: attempts/answers/submit routes, owner checks, answer bounds, keys hidden pre-submit.
+- [ ] 4.5 Verify: curl submit=0, grading failure keeps attempt, retake keeps history, non-owner 403.
 
 ## Phase 5: Frontend generation
 
