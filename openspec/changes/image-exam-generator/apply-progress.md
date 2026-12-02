@@ -3,9 +3,9 @@
 ## Delivery Context
 
 - Chain strategy: `stacked-to-main`
-- Current batch: **U2 / PR2** (tasks 1.3–1.5) — U1 / PR1 (1.1–1.2) already complete.
+- Current batch: **U3 / PR3** (tasks 2.1–2.2) — U1 / PR1 (1.1–1.2) and U2 / PR2 (1.3–1.5) complete.
 - Mode: Standard (no test runner; `strict_tdd: false`)
-- Batch scopes: U1 = migration script + `initDb` tables. U2 = config/env/limits/schemaGuard + `modules/exams/domain` entities/zod/ports. No later tasks.
+- Batch scopes: U1 = migration script + `initDb` tables. U2 = config/env/limits/schemaGuard + `modules/exams/domain` entities/zod/ports. U3 = image magic-byte validation + JPEG normalization. No later tasks.
 
 ## Completed Tasks (cumulative)
 
@@ -15,7 +15,10 @@
 - [x] 1.4 `config/uploadLimits.ts` exam file limits (`examImageMaxBytes`, `formatExamImageMaxSize`, `examMaxPdfPages`); `core/middlewares/rateLimits.ts` `examGenerateLimiter` 3/h + `examGradeLimiter` 30/h.
 - [x] 1.5 `modules/exams/domain`: `Exam`/`ExamItem`/`ExamAttempt` entities + zod (discriminated written/test shapes), ports `IExamRepository`, `IExamAttemptRepository`, `IExamImageStoragePort`, `IExamGeneratorPort`, `IExamGraderPort`, `IPdfImageExtractorPort`. No infra.
 
-Progress: **5/27 tasks complete.**
+- [x] 2.1 `modules/exams/infra/magicBytes.ts`: magic-byte detection (JPEG `FF D8 FF`, PNG 8-byte signature, WEBP `RIFF`+`WEBP`) plus size cap; throws `AppError` 400 (empty/unsupported) or 413 (over cap).
+- [x] 2.2 `modules/exams/infra/imageNormalizer.ts`: `@napi-rs/canvas` JPEG output, longest edge ≤1600px, quality 82, white background for alpha, no upscale.
+
+Progress: **7/27 tasks complete.**
 
 ## Files Changed
 
@@ -38,7 +41,9 @@ Progress: **5/27 tasks complete.**
 | `backend/src/modules/exams/domain/IExamGeneratorPort.ts` | Created | `generateItems(images, mode)` port. |
 | `backend/src/modules/exams/domain/IExamGraderPort.ts` | Created | `gradeWritten` port returning 0–100 + feedback/nuance/improvements. |
 | `backend/src/modules/exams/domain/IPdfImageExtractorPort.ts` | Created | `extractImages(pdf)` port returning `{ images, skipped }`. |
-| `openspec/changes/image-exam-generator/tasks.md` | Modified | Marked 1.1–1.2 (U1) and 1.3–1.5 (U2) `[x]`. |
+| `backend/src/modules/exams/infra/magicBytes.ts` | Created | `detectExamImageFormat` (bytes, not extension) + `validateExamImage` enforcing `examImageMaxBytes()`; 400 empty/unsupported, 413 oversize. |
+| `backend/src/modules/exams/infra/imageNormalizer.ts` | Created | `normalizeExamImage` → `ExamImage` JPEG, longest edge ≤1600px, q82, white fill for transparency, lazy `require('@napi-rs/canvas')`. |
+| `openspec/changes/image-exam-generator/tasks.md` | Modified | Marked 1.1–1.2 (U1), 1.3–1.5 (U2) and 2.1–2.2 (U3) `[x]`; removed the duplicated 3.2 line. |
 
 ## Schema Implemented (U1)
 
@@ -52,7 +57,17 @@ Progress: **5/27 tasks complete.**
 - Env (all clamped via existing `clampInt`): `EXAM_MAX_ITEMS=20`, `EXAM_IMAGE_MAX_MB=8`, `EXAM_MAX_PDF_PAGES=25`, `EXAM_ANSWER_MAX_CHARS=2000`, `AI_EXAM_TIMEOUT_MS=120_000`, `AI_EXAM_TOTAL_TIMEOUT_MS=300_000`.
 - Zod invariants: written item content = `{mode:'written', reference}` only (strict object rejects prompt/options/correctIndex); test item content = `{mode:'test', prompt, options≥2, correctIndex, reference}` with `correctIndex < options.length`; written answer score bounded `0–100`, text bounded by `EXAM_ANSWER_MAX_CHARS`; test answer carries `selectedIndex`. No pass/fail field; unanswered is a session-layer score of 0.
 
-## Work Unit Evidence (U2 / PR2)
+## Work Unit Evidence (U3 / PR3)
+
+| Evidence | Value |
+|---|---|
+| Focused build command and exact result | `npm run build --prefix backend` → exit code **0** (`tsc`, no errors). |
+| Runtime harness command/scenario and exact result | Node smoke script against `dist/` (created, run, deleted): PNG 2400×1200 → `detect= png`, `validate= {png, image/png}`, normalized to **1600×800 JPEG** with valid `FF D8 FF` signature (8 687 bytes); PNG 300×200 → **300×200** (no upscale); empty buffer → **400** `El archivo de imagen está vacío.`; `GIF89a…` → **400** `Formato de imagen no soportado…`; 9 MB JPEG-signature buffer → **413** `La imagen supera el máximo de 8 MB.`; non-image bytes → **400** `No se pudo leer la imagen…`. Exit code **0**. |
+| Rollback boundary | Delete `backend/src/modules/exams/infra/{magicBytes,imageNormalizer}.ts`. No existing file modified; U1/U2 stay intact. |
+
+Authored lines: **72** (`magicBytes.ts`) + **96** (`imageNormalizer.ts`) = **168 new lines**, within the 150–250 U3 budget.
+
+
 
 | Evidence | Value |
 |---|---|
@@ -75,6 +90,8 @@ Authored lines: ~78 insertions across the 4 config files + ~237 lines across the
 - (U1) `exam_items(exam_id, ordinal)` index is realized via the required `UNIQUE (exam_id, ordinal)` constraint (identical btree on the same columns) instead of a separate redundant `CREATE INDEX`. Satisfies the uniqueness + index requirements without a duplicate index. No behavioral deviation.
 - (U2) The design names `AI_EXAM_*_TIMEOUT_MS` as a glob only. Implemented the two-timeout pair mirroring the established deck convention: `AI_EXAM_TIMEOUT_MS` (per vision/grading call) and `AI_EXAM_TOTAL_TIMEOUT_MS` (total generation). No invented alias beyond this pair.
 - (U2) Design's `/health` exposure of the new limits is deferred. `app.ts` (health payload + router mount) is assigned to task 3.5, outside this batch; the values are already available via `env` for that step. No route/files touched here.
+- (U3) Design says "JPEG 1600px"; implemented as **longest edge ≤1600px** rather than width-only. Rationale: the stated purpose is bounding vision tokens, and a portrait scan capped by width alone (e.g. 3000×4000 → 1600×2133) costs more tokens than the longest-edge cap (1200×1600). No upscaling; JPEG quality 82 as specified.
+- (U3) Alpha is flattened onto white before JPEG encoding. Design does not mention it; without it transparent PNG/WEBP regions encode as black, which would corrupt figures for the vision model.
 
 ## Issues Found
 
@@ -82,4 +99,4 @@ Authored lines: ~78 insertions across the 4 config files + ~237 lines across the
 
 ## Remaining Tasks
 
-- [ ] 2.1–2.3 (U3/U4 extraction), then Phases 3–6 (U5–U12). Not part of this batch.
+- [ ] 2.3 (U4 worker `images` extraction), then Phases 3–6 (U5–U12). Not part of this batch.
