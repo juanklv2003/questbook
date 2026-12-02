@@ -1,4 +1,4 @@
-import { GoogleGenerativeAI } from '@google/generative-ai';
+import { GoogleGenerativeAI, type Part } from '@google/generative-ai';
 import { GeminiFailover } from './GeminiFailover';
 import { geminiModelCandidates, isGeminiModelNotFoundError } from './geminiModels';
 import { generateWithGroq, isGroqConfigured } from './GroqClient';
@@ -73,8 +73,10 @@ function readCandidateText(result: GeminiGenerateResult): string {
  * 2.5 Flash thinks by default. Thought tokens count against maxOutputTokens and
  * often yield empty JSON + finishReason MAX_TOKENS (the generator then 422s).
  * Budget 0 turns thinking off; the JS SDK still forwards unknown config keys.
+ *
+ * Shared by the deck, exam-vision and grading flows.
  */
-function deckGenerationConfig(maxOutputTokens: number | undefined, json: boolean) {
+function llmGenerationConfig(maxOutputTokens: number | undefined, json: boolean) {
   return {
     temperature: 0.3,
     ...(json ? { responseMimeType: 'application/json' as const } : {}),
@@ -144,7 +146,7 @@ function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): 
  */
 async function runGeminiModelChain(
   gemini: GeminiFailover,
-  prompt: string,
+  content: string | Part[],
   timeoutMs: number,
   maxOutputTokens: number | undefined,
   json: boolean
@@ -161,9 +163,9 @@ async function runGeminiModelChain(
           client
             .getGenerativeModel({
               model,
-              generationConfig: deckGenerationConfig(maxOutputTokens, json),
+              generationConfig: llmGenerationConfig(maxOutputTokens, json),
             })
-            .generateContent(prompt)
+            .generateContent(content)
         ),
         timeoutMs,
         'Gemini'
@@ -289,5 +291,144 @@ export async function generateLlmText(
       }
       throw groqErr;
     }
+  }
+}
+
+/** Image payload for vision calls; mirrors the exams `ExamImage` shape. */
+export type VisionLlmImage = {
+  data: Buffer;
+  mimeType: string;
+};
+
+export type VisionLlmOptions = {
+  maxTokens?: number;
+  /** Ask Gemini for `application/json`. Defaults to `true`. */
+  json?: boolean;
+};
+
+export type VisionJsonResult = {
+  value: unknown;
+  usage?: DeckLlmUsage;
+};
+
+/** Echoed invalid output is capped so the repair turn cannot blow the input budget. */
+const MAX_REPAIR_ECHO_CHARS = 6000;
+
+const REPAIR_INSTRUCTION = [
+  'Your previous answer was not valid JSON.',
+  'Return ONLY the corrected JSON: no prose, no markdown fences, no comments.',
+  'Keep the same content and the same field names; fix only the syntax.',
+].join(' ');
+
+function visionParts(prompt: string, images: VisionLlmImage[]): Part[] {
+  return [
+    { text: prompt },
+    ...images.map(
+      (image): Part => ({
+        inlineData: {
+          mimeType: image.mimeType,
+          data: image.data.toString('base64'),
+        },
+      })
+    ),
+  ];
+}
+
+/**
+ * Vision generation for exam flows: same model chain and key failover as the
+ * deck flow, with the images attached as `inlineData`. Groq is never used here
+ * (text-only), and thinking stays at budget 0 so the output budget goes to JSON.
+ */
+export async function generateVisionLlmText(
+  gemini: GeminiFailover,
+  prompt: string,
+  images: VisionLlmImage[],
+  timeoutMs: number,
+  options?: VisionLlmOptions
+): Promise<DeckLlmResult> {
+  if (images.length === 0) {
+    throw new AppError(
+      400,
+      'Se necesita al menos una imagen para esta operación.',
+      true,
+      'AI_NO_IMAGES'
+    );
+  }
+
+  return runGeminiModelChain(
+    gemini,
+    visionParts(prompt, images),
+    timeoutMs,
+    options?.maxTokens,
+    options?.json !== false
+  );
+}
+
+/**
+ * Parses model JSON, tolerating what Flash actually emits: a bare object/array,
+ * one wrapped in a ```json fence, or one preceded/followed by prose.
+ */
+export function parseModelJson(raw: string): unknown {
+  const trimmed = raw.trim();
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  const candidate = (fenced?.[1] ?? trimmed).trim();
+
+  try {
+    return JSON.parse(candidate);
+  } catch {
+    const start = candidate.search(/[{\[]/);
+    const end = Math.max(candidate.lastIndexOf(']'), candidate.lastIndexOf('}'));
+    if (start >= 0 && end > start) {
+      return JSON.parse(candidate.slice(start, end + 1));
+    }
+    throw new Error('Model output is not valid JSON.');
+  }
+}
+
+/**
+ * JSON-mode vision call with exactly one repair turn: when the first answer does
+ * not parse, the invalid text is echoed back with a syntax-only instruction.
+ * Item-level validation (zod, per-mode shape) stays in the generator adapter.
+ */
+export async function generateVisionLlmJson(
+  gemini: GeminiFailover,
+  prompt: string,
+  images: VisionLlmImage[],
+  timeoutMs: number,
+  options?: VisionLlmOptions
+): Promise<VisionJsonResult> {
+  const first = await generateVisionLlmText(gemini, prompt, images, timeoutMs, options);
+
+  try {
+    return { value: parseModelJson(first.text), usage: first.usage };
+  } catch (error) {
+    console.warn(
+      '[AI] Vision JSON invalid; sending one repair turn.',
+      error instanceof Error ? error.message : error
+    );
+  }
+
+  const repairPrompt = [
+    prompt,
+    '',
+    '---',
+    REPAIR_INSTRUCTION,
+    '',
+    'Invalid previous output:',
+    first.text.slice(0, MAX_REPAIR_ECHO_CHARS),
+  ].join('\n');
+
+  const repaired = await generateVisionLlmText(gemini, repairPrompt, images, timeoutMs, options);
+
+  try {
+    return { value: parseModelJson(repaired.text), usage: repaired.usage };
+  } catch (error) {
+    throw new AppError(
+      502,
+      'La IA devolvió una respuesta inválida. Probá de nuevo en unos minutos.',
+      true,
+      'AI_JSON_INVALID',
+      error instanceof Error ? error.message.replace(/\s+/g, ' ').slice(0, 120) : undefined
+    );
   }
 }

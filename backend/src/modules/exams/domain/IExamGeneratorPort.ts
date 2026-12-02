@@ -4,9 +4,10 @@ import { GeneratedExamItem } from './ExamItem';
 
 export interface IExamGeneratorPort {
   /**
-   * Generates exactly one item per image for the given mode, in input order.
-   * The adapter batches images (4 per vision call) internally; each emitted
-   * item is validated against the mode's discriminated shape.
+   * Generates one item per image for the given mode, keeping input order.
+   * The adapter batches images (4 per vision call) internally, validates each
+   * emitted item against the mode's discriminated shape, and drops the images
+   * whose item cannot be salvaged; a batch-level AI failure throws instead.
    */
   generateItems(images: ExamImage[], mode: ExamMode): Promise<GeneratedExamItem[]>;
 }

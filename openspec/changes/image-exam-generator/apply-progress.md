@@ -3,9 +3,9 @@
 ## Delivery Context
 
 - Chain strategy: `stacked-to-main`
-- Current batch: **U4 / PR4** (task 2.3) — U1 / PR1 (1.1–1.2), U2 / PR2 (1.3–1.5) and U3 / PR3 (2.1–2.2) complete.
+- Current batch: **U5 / PR5** (tasks 3.1–3.2) — U1 / PR1 (1.1–1.2), U2 / PR2 (1.3–1.5), U3 / PR3 (2.1–2.2) and U4 / PR4 (2.3) complete.
 - Mode: Standard (no test runner; `strict_tdd: false`)
-- Batch scopes: U1 = migration script + `initDb` tables. U2 = config/env/limits/schemaGuard + `modules/exams/domain` entities/zod/ports. U3 = image magic-byte validation + JPEG normalization. U4 = PDF image extraction (worker `images` mode + port adapter). No later tasks.
+- Batch scopes: U1 = migration script + `initDb` tables. U2 = config/env/limits/schemaGuard + `modules/exams/domain` entities/zod/ports. U3 = image magic-byte validation + JPEG normalization. U4 = PDF image extraction (worker `images` mode + port adapter). U5 = vision LLM call + batched exam generator adapter. No later tasks.
 
 ## Completed Tasks (cumulative)
 
@@ -20,7 +20,10 @@
 
 - [x] 2.3 `modules/exams/infra/pdfImages.ts` + `PdfImageExtractor.ts` + worker `images` mode: embedded figures via `getImage` (`paintImageXObject`), scan/text-less pages via `getScreenshot`, page cap, skipped count, 240s timeout.
 
-Progress: **8/27 tasks complete.**
+- [x] 3.1 `core/ai/generateLlmText.ts`: `generateVisionLlmText` (images as `inlineData`), `generateVisionLlmJson` with one repair turn, `parseModelJson` (bare/fenced/prose-wrapped), shared model-chain reuse of `GeminiFailover`, thinking budget 0, Groq never used for vision.
+- [x] 3.2 `modules/exams/infra/GeminiExamGenerator.ts`: 4 images per vision call, per-mode prompt, zod validation of every emitted item with salvage (drop invalid, keep order), batch-level AI failures propagate as 502.
+
+Progress: **10/27 tasks complete.**
 
 ## Files Changed
 
@@ -48,6 +51,9 @@ Progress: **8/27 tasks complete.**
 | `backend/src/modules/exams/infra/pdfImages.ts` | Created | `extractPdfImages(bytes, maxPages)`: embedded figures via `PDFParse.getImage` (threshold 160px), screenshot fallback only for text-less pages (<40 non-whitespace chars), `MAX_IMAGES=40` safety cap, `skipped` counting past-cap and ineligible pages. |
 | `backend/src/modules/exams/infra/PdfImageExtractor.ts` | Created | `PdfImageExtractor implements IPdfImageExtractorPort`: worker spawn (`workerScriptPath` parity with decks), 240s timeout, `[exam-pdf-images]` logs, in-process fallback when no compiled worker, never degrades a worker failure to an empty result. |
 | `backend/src/workers/pdfExtractWorker.ts` | Modified | Added `images` mode: `workerData.maxPages`, `images`/`skipped` in `WorkerResult`, dynamic import of `pdfImages`, `Buffer`→`Uint8Array` before `postMessage`. |
+| `backend/src/core/ai/generateLlmText.ts` | Modified | Added `generateVisionLlmText` (prompt + images as `inlineData`), `parseModelJson`, `generateVisionLlmJson` (one repair turn). Generalized the internal model chain to accept `string \| Part[]` and renamed `deckGenerationConfig` → `llmGenerationConfig`. Deck text path untouched. |
+| `backend/src/modules/exams/infra/GeminiExamGenerator.ts` | Created | `GeminiExamGenerator implements IExamGeneratorPort`: batches 4 images per vision call, mode-specific prompt, stamps the creation mode (never trusts a model-echoed mode), zod-validates each item, drops unsalvageable items preserving order, 502 when nothing survives. |
+| `backend/src/modules/exams/domain/IExamGeneratorPort.ts` | Modified | Doc clarified: one item per image when possible, adapter batches internally and drops items it cannot salvage; batch-level AI failures throw. |
 | `openspec/changes/image-exam-generator/tasks.md` | Modified | Marked 1.1–1.2 (U1), 1.3–1.5 (U2) and 2.1–2.2 (U3) `[x]`; removed the duplicated 3.2 line. |
 
 ## Schema Implemented (U1)
@@ -61,6 +67,18 @@ Progress: **8/27 tasks complete.**
 
 - Env (all clamped via existing `clampInt`): `EXAM_MAX_ITEMS=20`, `EXAM_IMAGE_MAX_MB=8`, `EXAM_MAX_PDF_PAGES=25`, `EXAM_ANSWER_MAX_CHARS=2000`, `AI_EXAM_TIMEOUT_MS=120_000`, `AI_EXAM_TOTAL_TIMEOUT_MS=300_000`.
 - Zod invariants: written item content = `{mode:'written', reference}` only (strict object rejects prompt/options/correctIndex); test item content = `{mode:'test', prompt, options≥2, correctIndex, reference}` with `correctIndex < options.length`; written answer score bounded `0–100`, text bounded by `EXAM_ANSWER_MAX_CHARS`; test answer carries `selectedIndex`. No pass/fail field; unanswered is a session-layer score of 0.
+
+## Work Unit Evidence (U5 / PR5)
+
+| Evidence | Value |
+|---|---|
+| Focused build command and exact result | `npm run build --prefix backend` → exit code **0**; `dist/core/ai/generateLlmText.js` and `dist/modules/exams/infra/GeminiExamGenerator.js` emitted. |
+| Runtime harness command/scenario and exact result | No network/quota spent: the compiled `generateLlmText` module object was stubbed in-process so `GeminiExamGenerator` ran its real batching, prompting and zod logic against scripted model output. (1) 5 images, `written` → **5 items, 2 calls** (4+1 batching), all stamped `written`; stray model key discarded. (2) 4 images, `test`, reply with 1 valid + 3 invalid items → **1 item kept**, 3 advertised as dropped. (3) Model echoes `mode:'test'` for a `written` exam → **1 item, mode `written`, no `prompt` key** — creation mode wins. (4) Every item invalid → **502 `AI_EXAM_GENERATION_FAILED`**. (5) Reply without `items` → **502 `AI_EXAM_GENERATION_FAILED`**. Exit code **0**. Separately, `parseModelJson` passed 8/8 shapes: bare object, bare array, ```` ```json ```` fence, plain fence, prose-wrapped object, prose-wrapped array, garbage → throws, whitespace-only → throws; and `generateVisionLlmText` with zero images throws **400 `AI_NO_IMAGES`**. |
+| Rollback boundary | Revert `backend/src/core/ai/generateLlmText.ts` to its pre-U5 state and delete `backend/src/modules/exams/infra/GeminiExamGenerator.ts`; the `IExamGeneratorPort` doc edit is comment-only. Deck text generation is unaffected by the revert because the deck flow never used the new exports. |
+
+Authored lines: **146** net additions (`generateLlmText.ts`) + **164** (`GeminiExamGenerator.ts`) + **4** (`IExamGeneratorPort.ts` doc) = **314 new lines**, within the 250–400 U5 budget.
+
+**Not verified, honestly:** a real Gemini vision request (no quota was spent; the batch prompt/model behavior on actual exam photos is unproven), the repair turn against a live model, and provider-level quota/overload propagation end to end. Those belong to task 3.6's curl verification with real credentials.
 
 ## Work Unit Evidence (U4 / PR4)
 
@@ -112,13 +130,21 @@ Authored lines: ~78 insertions across the 4 config files + ~237 lines across the
 - (U4) A page with no embedded figure is rasterized only when it has fewer than 40 non-whitespace characters of extractable text, per the spec's "text-less" wording. The 40-character threshold is an implementation choice, not a spec value.
 - (U4) `pdf-parse.getImage` re-encodes embedded images to PNG, so embedded WEBP sources never surface as `webp`; every extracted image still passes `detectExamImageFormat` and is normalized to JPEG downstream. No behavioral impact.
 - (U4) Total extracted images are hard-capped at 40 inside the adapter as a memory safety net; `EXAM_MAX_ITEMS` (20) remains the product cap applied by the use case. Excess images are dropped and deliberately not counted as skipped.
+- (U5) Design says "batched vision" without a size. Chose **4 images per call**: JSON for four items still fits `maxOutputTokens: 4096`, and a bad batch only risks four images. Batching is internal to `GeminiExamGenerator`; the port signature stays `generateItems(images, mode)`.
+- (U5) Design does not say what happens when one image in a batch yields an unusable item. Chose **salvage**: drop that image's item, keep the rest in order, log the drop count, and only fail the exam when nothing survives. Rationale: an exam with 19 of 20 items is useful; a hard failure over one unreadable page discards a paid vision run.
+- (U5) The creation mode is stamped by the adapter onto each item before validation; a model-echoed `mode` is discarded. The mode is immutable by product rule, so it must not be model-controlled.
+- (U5) `generateVisionLlmJson` re-sends the images with the repair prompt. That costs a second vision call, but parsing a repair without the images would be guessing. Repair happens at most once, then 502 `AI_JSON_INVALID`.
+- (U5) `generateLlmText.ts` gained no separate "vision" failover: it reuses the exact deck chain (`GeminiFailover` key rotation, model candidates, 429/503 mapping) with `Groq` explicitly excluded, because Groq is text-only.
+- (U5) Embedding `Part[]` support required generalizing a private helper (`deckGenerationConfig` → `llmGenerationConfig`, `runGeminiModelChain(content: string | Part[])`). No public deck function signature changed.
 
 ## Issues Found
 
 - None blocking. U1 SQL and U2 types verified by compile only (no runtime execution, by design of those units).
 - (U4) Memory note: `getImage` for the whole capped page range can hold up to 25 re-encoded PNGs at once, plus one rendered page at a time. Bounded by `MAX_PDF_UPLOAD_BYTES` + `EXAM_MAX_PDF_PAGES` but worth watching on the free tier; chunking `getImage` per page is the cheap fix if it ever bites.
 - (U4) A worker-thread failure surfaces as `422 EXAM_PDF_IMAGES_FAILED`, matching the decks `PDF_QUESTION_BANK_FAILED` precedent even though a crashed worker is arguably server-side. Chosen for contract consistency.
+- (U5) The domain schema has no upper bound on `options.length` (only `.min(2)`), so a `test` item with 5+ options would validate even though the prompt asks for exactly 4. Left as-is: adding `.max(4)` would modify the U2-committed domain contract from inside U5 and would reject otherwise usable items. Cosmetic, not blocking.
+- (U5) `GeminiExamGenerator` has **no total wall-clock budget**: it applies `AI_EXAM_TIMEOUT_MS` per call, so 5 batches could theoretically run up to 600s against `AI_EXAM_TOTAL_TIMEOUT_MS = 300_000`. Enforcing the total budget needs the abort/race wrapper that belongs to `GenerateExamUseCase` (task 3.4 / U6). U6 must not ship without it.
 
 ## Remaining Tasks
 
-- [ ] 3.1–3.6 (U5–U7 generation), then Phases 4–6 (U8–U12). Not part of this batch.
+- [ ] 3.3–3.6 (U6–U7 storage, use case, routes), then Phases 4–6 (U8–U12). Not part of this batch.

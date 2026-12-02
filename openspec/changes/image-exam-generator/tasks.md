@@ -48,8 +48,8 @@ Tests: B=`npm run build --prefix backend` · L=`npm run lint --prefix frontend` 
 
 ## Phase 3: Generation + routes
 
-- [ ] 3.1 `core/ai/generateLlmText.ts`: `generateVisionLlmText` (`inlineData`), reuse `GeminiFailover`, `thinkingBudget:0`, JSON parse failure → one repair retry.
-- [ ] 3.2 `modules/exams/infra/GeminiExamGenerator.ts`: 4 images/call, zod+salvage, per-mode shape.
+- [x] 3.1 `core/ai/generateLlmText.ts`: `generateVisionLlmText` (`inlineData`), reuse `GeminiFailover`, `thinkingBudget:0`, JSON parse failure → one repair retry.
+- [x] 3.2 `modules/exams/infra/GeminiExamGenerator.ts`: 4 images/call, zod+salvage, per-mode shape.
 - [ ] 3.3 `modules/exams/infra/CloudinaryExamImageStorage.ts`: `image`/`authenticated` upload+delete.
 - [ ] 3.4 `modules/exams/useCases/GenerateExamUseCase.ts`: validate→extract→dedupe/cap→upload→generate→tx insert; best-effort cleanup; no partial exam.
 - [ ] 3.5 `modules/exams/http/ExamRouter.ts`+`ExamController.ts`+multer: POST/GET `/exams`, GET `/exams/:id`, owner-checked image stream; mount `app.ts`.
