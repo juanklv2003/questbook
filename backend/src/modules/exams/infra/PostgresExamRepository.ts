@@ -24,11 +24,16 @@ export interface IExamRepository {
   findItems(examId: string): Promise<ExamItem[]>;
   findItemById(itemId: string): Promise<ExamItem | null>;
   findAllByUser(userId: string): Promise<Exam[]>;
+  /** Owner-scoped attempt read. */
+  findAttemptById(attemptId: string, userId: string): Promise<{ id: string; examId: string; userId: string; status: string; answers: any[]; startedAt: string; perItemGraded: any[] } | null>;
+  /** List attempts for a user, optionally filtered by exam. */
+  findAttemptsByUser(userId: string, examId?: string): Promise<Array<{ id: string; examId: string; userId: string; status: string; startedAt: string }>>;
 }
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 
 async function query(sql: string, params?: unknown[]): Promise<any> {
+  // Avoid TypeScript strict pool client typing issues by casting
   return pool.query(sql, params);
 }
 
@@ -137,7 +142,7 @@ export class PostgresExamRepository implements IExamRepository {
 
   async findItems(examId: string): Promise<ExamItem[]> {
     const result = await query(`
-      SELECT id, exam_id, ordinal, image_public_id, image_format, prompt, options, correct_index, reference
+      SELECT id, exam_id, ordinal, image_public_id, image_format, prompt, options, correct_index, reference, mode
       FROM exam_items WHERE exam_id = $1 ORDER BY ordinal
     `, [examId]);
     return result.rows.map((row: any) => ({
@@ -150,25 +155,28 @@ export class PostgresExamRepository implements IExamRepository {
       options: row.options,
       correctIndex: row.correct_index,
       reference: row.reference,
+      mode: row.mode || 'written',
     }));
   }
 
   async findItemById(itemId: string): Promise<ExamItem | null> {
     const result = await query(`
-      SELECT id, exam_id, ordinal, image_public_id, image_format, prompt, options, correct_index, reference
+      SELECT id, exam_id, ordinal, image_public_id, image_format, prompt, options, correct_index, reference, mode
       FROM exam_items WHERE id = $1
     `, [itemId]);
     if (result.rows.length === 0) return null;
+    const r = result.rows[0];
     return {
-      id: result.rows[0].id,
-      examId: result.rows[0].exam_id,
-      ordinal: result.rows[0].ordinal,
-      imagePublicId: result.rows[0].image_public_id,
-      imageFormat: result.rows[0].image_format,
-      prompt: result.rows[0].prompt,
-      options: result.rows[0].options,
-      correctIndex: result.rows[0].correct_index,
-      reference: result.rows[0].reference,
+      id: r.id,
+      examId: r.exam_id,
+      ordinal: r.ordinal,
+      imagePublicId: r.image_public_id,
+      imageFormat: r.image_format,
+      prompt: r.prompt,
+      options: r.options,
+      correctIndex: r.correct_index,
+      reference: r.reference,
+      mode: r.mode || 'written',
     };
   }
 
@@ -185,5 +193,95 @@ export class PostgresExamRepository implements IExamRepository {
       skippedCount: row.skipped_count,
       createdAt: row.created_at,
     }));
+  }
+
+  // ---- Attempt helpers ----
+
+  async createAttempt(input: {
+    userId: string;
+    examId: string;
+    status: 'in_progress' | 'submitted';
+    answers: any[];
+    startedAt: string;
+  }): Promise<{ id: string }> {
+    const result = await query(`
+      INSERT INTO exam_attempts (user_id, exam_id, status, answers, started_at)
+      VALUES ($1, $2, $3, $4, $5)
+      RETURNING id
+    `, [input.userId, input.examId, input.status, JSON.stringify(input.answers), input.startedAt]);
+    return { id: result.rows[0].id };
+  }
+
+  async saveAttempt(input: {
+    examId: string;
+    userId: string;
+    status: 'submitted';
+    answers: any[];
+    startedAt: string;
+    perItemGraded?: Array<{ ordinal: number; score: number; feedback: string; nuance: string | null; improvements: string[] }>;
+  }): Promise<{ id: string; perItemGraded: any[] }> {
+    const result = await query(`
+      INSERT INTO exam_attempts (user_id, exam_id, status, answers, started_at, per_item_graded)
+      VALUES ($1, $2, $3, $4, $5, $6)
+      RETURNING id, per_item_graded
+    `, [input.userId, input.examId, input.status, JSON.stringify(input.answers), input.startedAt, JSON.stringify(input.perItemGraded)]);
+    return { id: result.rows[0].id, perItemGraded: result.rows[0].per_item_graded };
+  }
+
+  async findAttemptById(attemptId: string, userId: string): Promise<{ id: string; examId: string; userId: string; status: string; answers: any[]; startedAt: string; perItemGraded: any[] } | null> {
+    const result = await query(`
+      SELECT id, exam_id, user_id, status, answers, started_at, per_item_graded FROM exam_attempts WHERE id = $1 AND user_id = $2
+    `, [attemptId, userId]);
+    if (result.rows.length === 0) return null;
+    return {
+      id: result.rows[0].id,
+      examId: result.rows[0].exam_id,
+      userId: result.rows[0].user_id,
+      status: result.rows[0].status,
+      answers: result.rows[0].answers ? JSON.parse(result.rows[0].answers) : [],
+      startedAt: result.rows[0].started_at,
+      perItemGraded: result.rows[0].per_item_graded ? JSON.parse(result.rows[0].per_item_graded) : [],
+    };
+  }
+
+  async findAttemptsByUser(userId: string, examId?: string): Promise<Array<{ id: string; examId: string; userId: string; status: string; startedAt: string }>> {
+    if (examId) {
+      const result = await query(`
+        SELECT id, exam_id, user_id, status, started_at FROM exam_attempts WHERE user_id = $1 AND exam_id = $2 ORDER BY started_at DESC
+      `, [userId, examId]);
+      return result.rows.map((row: any) => ({
+        id: row.id,
+        examId: row.exam_id,
+        userId: row.user_id,
+        status: row.status,
+        startedAt: row.started_at,
+      }));
+    } else {
+      const result = await query(`
+        SELECT id, exam_id, user_id, status, started_at FROM exam_attempts WHERE user_id = $1 ORDER BY started_at DESC
+      `, [userId]);
+      return result.rows.map((row: any) => ({
+        id: row.id,
+        examId: row.exam_id,
+        userId: row.user_id,
+        status: row.status,
+        startedAt: row.started_at,
+      }));
+    }
+  }
+
+  async deleteAttemptsAfter(attemptId: string, userId: string): Promise<void> {
+    const prior = await this.findAttemptById(attemptId, userId);
+    if (!prior) return;
+
+    // Delete the prior attempt itself
+    await query(`DELETE FROM exam_attempts WHERE id = $1`, [attemptId]);
+    // Delete any later attempts for the same user and exam (started after the prior one)
+    if (prior.exam_id) {
+      await query(
+        `DELETE FROM exam_attempts WHERE exam_id = $1 AND user_id = $2 AND started_at > $3`,
+        [prior.exam_id, userId, prior.started_at]
+      );
+    }
   }
 }

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ExamMode } from './Exam';
 
 /**
  * Persisted exam item: one image plus mode-specific data.
@@ -23,6 +24,8 @@ export interface ExamItem {
   correctIndex: number | null;
   /** Stored reference explanation for both modes (hidden until review). */
   reference: string | null;
+  /** Mode of the item: 'written' or 'test'. */
+  mode: ExamMode;
 }
 
 /** Generator output for a `written` item: image + reference only, no question/options/key. */
