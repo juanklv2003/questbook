@@ -1,19 +1,31 @@
 import fs from 'fs/promises';
 import { parentPort, workerData } from 'worker_threads';
 import { PDFParse } from 'pdf-parse';
+import { examMaxPdfPages } from '../config/uploadLimits';
 import type { QuestionBankLine } from '../modules/decks/domain/questionBank';
 
 type WorkerResult = {
   text?: string;
   totalCharacters?: number;
   lines?: QuestionBankLine[];
+  images?: Array<{ data: Uint8Array; mimeType: string }>;
+  skipped?: number;
   error?: string;
 };
 
-type WorkerMode = 'text' | 'questionBank';
+type WorkerMode = 'text' | 'questionBank' | 'images';
 
 function workerMode(): WorkerMode {
+  if (workerData.mode === 'images') return 'images';
   return workerData.mode === 'questionBank' ? 'questionBank' : 'text';
+}
+
+/** Page cap for image extraction (the client always sends its configured value). */
+function maxPages(): number {
+  const raw = workerData.maxPages as number | undefined;
+  return typeof raw === 'number' && Number.isFinite(raw) && raw > 0
+    ? Math.floor(raw)
+    : examMaxPdfPages();
 }
 
 /** Tope de caracteres que se devuelven por IPC (0/ausente = sin tope). */
@@ -63,6 +75,26 @@ async function extractQuestionBank(bytes: Uint8Array): Promise<WorkerResult> {
   };
 }
 
+/**
+ * Modo imágenes: figuras embebidas y páginas escaneadas (sin texto) renderizadas.
+ *
+ * Igual que el modo banco de preguntas, se importa en caliente porque arrastra
+ * pdfjs y el canvas nativo, que la extracción de texto normal no debe pagar.
+ */
+async function extractImages(bytes: Uint8Array): Promise<WorkerResult> {
+  const { extractPdfImages } = await import('../modules/exams/infra/pdfImages');
+  const result = await extractPdfImages(bytes, maxPages());
+  return {
+    // `data` is a Buffer inside the worker; the Uint8Array clone keeps the IPC
+    // payload as a plain typed array instead of a Buffer subclass.
+    images: result.images.map((image) => ({
+      data: new Uint8Array(image.data),
+      mimeType: image.mimeType,
+    })),
+    skipped: result.skipped,
+  };
+}
+
 async function extractText(bytes: Uint8Array): Promise<WorkerResult> {
   const parser = new PDFParse({ data: bytes });
   const result = await parser.getText();
@@ -78,9 +110,15 @@ async function extractText(bytes: Uint8Array): Promise<WorkerResult> {
 (async () => {
   try {
     const bytes = await loadPdfBytes();
-    const out = workerMode() === 'questionBank'
-      ? await extractQuestionBank(bytes)
-      : await extractText(bytes);
+    const mode = workerMode();
+    let out: WorkerResult;
+    if (mode === 'questionBank') {
+      out = await extractQuestionBank(bytes);
+    } else if (mode === 'images') {
+      out = await extractImages(bytes);
+    } else {
+      out = await extractText(bytes);
+    }
     parentPort?.postMessage(out);
   } catch (error) {
     const out: WorkerResult = { error: error instanceof Error ? error.message : String(error) };

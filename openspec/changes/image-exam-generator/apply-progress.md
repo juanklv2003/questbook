@@ -3,9 +3,9 @@
 ## Delivery Context
 
 - Chain strategy: `stacked-to-main`
-- Current batch: **U3 / PR3** (tasks 2.1–2.2) — U1 / PR1 (1.1–1.2) and U2 / PR2 (1.3–1.5) complete.
+- Current batch: **U4 / PR4** (task 2.3) — U1 / PR1 (1.1–1.2), U2 / PR2 (1.3–1.5) and U3 / PR3 (2.1–2.2) complete.
 - Mode: Standard (no test runner; `strict_tdd: false`)
-- Batch scopes: U1 = migration script + `initDb` tables. U2 = config/env/limits/schemaGuard + `modules/exams/domain` entities/zod/ports. U3 = image magic-byte validation + JPEG normalization. No later tasks.
+- Batch scopes: U1 = migration script + `initDb` tables. U2 = config/env/limits/schemaGuard + `modules/exams/domain` entities/zod/ports. U3 = image magic-byte validation + JPEG normalization. U4 = PDF image extraction (worker `images` mode + port adapter). No later tasks.
 
 ## Completed Tasks (cumulative)
 
@@ -18,7 +18,9 @@
 - [x] 2.1 `modules/exams/infra/magicBytes.ts`: magic-byte detection (JPEG `FF D8 FF`, PNG 8-byte signature, WEBP `RIFF`+`WEBP`) plus size cap; throws `AppError` 400 (empty/unsupported) or 413 (over cap).
 - [x] 2.2 `modules/exams/infra/imageNormalizer.ts`: `@napi-rs/canvas` JPEG output, longest edge ≤1600px, quality 82, white background for alpha, no upscale.
 
-Progress: **7/27 tasks complete.**
+- [x] 2.3 `modules/exams/infra/pdfImages.ts` + `PdfImageExtractor.ts` + worker `images` mode: embedded figures via `getImage` (`paintImageXObject`), scan/text-less pages via `getScreenshot`, page cap, skipped count, 240s timeout.
+
+Progress: **8/27 tasks complete.**
 
 ## Files Changed
 
@@ -43,6 +45,9 @@ Progress: **7/27 tasks complete.**
 | `backend/src/modules/exams/domain/IPdfImageExtractorPort.ts` | Created | `extractImages(pdf)` port returning `{ images, skipped }`. |
 | `backend/src/modules/exams/infra/magicBytes.ts` | Created | `detectExamImageFormat` (bytes, not extension) + `validateExamImage` enforcing `examImageMaxBytes()`; 400 empty/unsupported, 413 oversize. |
 | `backend/src/modules/exams/infra/imageNormalizer.ts` | Created | `normalizeExamImage` → `ExamImage` JPEG, longest edge ≤1600px, q82, white fill for transparency, lazy `require('@napi-rs/canvas')`. |
+| `backend/src/modules/exams/infra/pdfImages.ts` | Created | `extractPdfImages(bytes, maxPages)`: embedded figures via `PDFParse.getImage` (threshold 160px), screenshot fallback only for text-less pages (<40 non-whitespace chars), `MAX_IMAGES=40` safety cap, `skipped` counting past-cap and ineligible pages. |
+| `backend/src/modules/exams/infra/PdfImageExtractor.ts` | Created | `PdfImageExtractor implements IPdfImageExtractorPort`: worker spawn (`workerScriptPath` parity with decks), 240s timeout, `[exam-pdf-images]` logs, in-process fallback when no compiled worker, never degrades a worker failure to an empty result. |
+| `backend/src/workers/pdfExtractWorker.ts` | Modified | Added `images` mode: `workerData.maxPages`, `images`/`skipped` in `WorkerResult`, dynamic import of `pdfImages`, `Buffer`→`Uint8Array` before `postMessage`. |
 | `openspec/changes/image-exam-generator/tasks.md` | Modified | Marked 1.1–1.2 (U1), 1.3–1.5 (U2) and 2.1–2.2 (U3) `[x]`; removed the duplicated 3.2 line. |
 
 ## Schema Implemented (U1)
@@ -57,6 +62,16 @@ Progress: **7/27 tasks complete.**
 - Env (all clamped via existing `clampInt`): `EXAM_MAX_ITEMS=20`, `EXAM_IMAGE_MAX_MB=8`, `EXAM_MAX_PDF_PAGES=25`, `EXAM_ANSWER_MAX_CHARS=2000`, `AI_EXAM_TIMEOUT_MS=120_000`, `AI_EXAM_TOTAL_TIMEOUT_MS=300_000`.
 - Zod invariants: written item content = `{mode:'written', reference}` only (strict object rejects prompt/options/correctIndex); test item content = `{mode:'test', prompt, options≥2, correctIndex, reference}` with `correctIndex < options.length`; written answer score bounded `0–100`, text bounded by `EXAM_ANSWER_MAX_CHARS`; test answer carries `selectedIndex`. No pass/fail field; unanswered is a session-layer score of 0.
 
+## Work Unit Evidence (U4 / PR4)
+
+| Evidence | Value |
+|---|---|
+| Focused build command and exact result | `npm run build --prefix backend` → exit code **0**; `dist/modules/exams/infra/{pdfImages,PdfImageExtractor}.js` and `dist/workers/pdfExtractWorker.js` emitted. |
+| Runtime harness command/scenario and exact result | Synthetic PDFs with a real xref table, run against the **compiled worker**: (1) page with embedded JPEG figure + text → `images=1 skipped=0` (`image/png`, 3147 B) — figure taken, page not rasterized; (2) text-only page (81 chars) → `images=0 skipped=1` — **not** rasterized; (3) vector-only page (no text, no image) → `images=1 skipped=0` (rendered, 11169 B); (4) scan page (JPEG only, no text) → `images=1 skipped=0`. Exit code **0**. Worker log confirmed `dist/workers/pdfExtractWorker.js` was the execution path. |
+| Rollback boundary | Delete `backend/src/modules/exams/infra/{pdfImages,PdfImageExtractor}.ts` and revert the `images` mode additions in `backend/src/workers/pdfExtractWorker.ts`. No decks file touched; text and questionBank modes unchanged. |
+
+Authored lines: **148** (`pdfImages.ts`) + **145** (`PdfImageExtractor.ts`) + **38** net in the worker = **331 new lines**, within the 250–400 U4 budget.
+
 ## Work Unit Evidence (U3 / PR3)
 
 | Evidence | Value |
@@ -67,7 +82,7 @@ Progress: **7/27 tasks complete.**
 
 Authored lines: **72** (`magicBytes.ts`) + **96** (`imageNormalizer.ts`) = **168 new lines**, within the 150–250 U3 budget.
 
-
+## Work Unit Evidence (U2 / PR2)
 
 | Evidence | Value |
 |---|---|
@@ -92,11 +107,18 @@ Authored lines: ~78 insertions across the 4 config files + ~237 lines across the
 - (U2) Design's `/health` exposure of the new limits is deferred. `app.ts` (health payload + router mount) is assigned to task 3.5, outside this batch; the values are already available via `env` for that step. No route/files touched here.
 - (U3) Design says "JPEG 1600px"; implemented as **longest edge ≤1600px** rather than width-only. Rationale: the stated purpose is bounding vision tokens, and a portrait scan capped by width alone (e.g. 3000×4000 → 1600×2133) costs more tokens than the longest-edge cap (1200×1600). No upscaling; JPEG quality 82 as specified.
 - (U3) Alpha is flattened onto white before JPEG encoding. Design does not mention it; without it transparent PNG/WEBP regions encode as black, which would corrupt figures for the vision model.
+- (U4) Task 2.3 names `PdfTextExtractor.ts` as the extraction client. Implemented the port adapter as `exams/infra/PdfImageExtractor.ts` instead, because `decks/infra/PdfTextExtractor.ts` is decks-owned and its worker plumbing is private; growing it would couple exams to decks internals and force exporting private helpers. The shared `workers/pdfExtractWorker.ts` **was** extended with the `images` mode exactly as the task names.
+- (U4) `skipped` counts pages beyond `EXAM_MAX_PDF_PAGES` in addition to processed pages that yielded no eligible image, so a 30-page PDF with a 25-page cap reports 5 extra skipped pages. Matches the port doc ("inputs/pages that yielded no eligible image") and lets the UI explain why pages were ignored.
+- (U4) A page with no embedded figure is rasterized only when it has fewer than 40 non-whitespace characters of extractable text, per the spec's "text-less" wording. The 40-character threshold is an implementation choice, not a spec value.
+- (U4) `pdf-parse.getImage` re-encodes embedded images to PNG, so embedded WEBP sources never surface as `webp`; every extracted image still passes `detectExamImageFormat` and is normalized to JPEG downstream. No behavioral impact.
+- (U4) Total extracted images are hard-capped at 40 inside the adapter as a memory safety net; `EXAM_MAX_ITEMS` (20) remains the product cap applied by the use case. Excess images are dropped and deliberately not counted as skipped.
 
 ## Issues Found
 
-- None blocking. U1 SQL and U2 types verified by compile only (no runtime execution, by design of these units).
+- None blocking. U1 SQL and U2 types verified by compile only (no runtime execution, by design of those units).
+- (U4) Memory note: `getImage` for the whole capped page range can hold up to 25 re-encoded PNGs at once, plus one rendered page at a time. Bounded by `MAX_PDF_UPLOAD_BYTES` + `EXAM_MAX_PDF_PAGES` but worth watching on the free tier; chunking `getImage` per page is the cheap fix if it ever bites.
+- (U4) A worker-thread failure surfaces as `422 EXAM_PDF_IMAGES_FAILED`, matching the decks `PDF_QUESTION_BANK_FAILED` precedent even though a crashed worker is arguably server-side. Chosen for contract consistency.
 
 ## Remaining Tasks
 
-- [ ] 2.3 (U4 worker `images` extraction), then Phases 3–6 (U5–U12). Not part of this batch.
+- [ ] 3.1–3.6 (U5–U7 generation), then Phases 4–6 (U8–U12). Not part of this batch.

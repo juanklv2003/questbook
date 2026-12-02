@@ -44,7 +44,7 @@ Tests: B=`npm run build --prefix backend` · L=`npm run lint --prefix frontend` 
 
 - [x] 2.1 `modules/exams/infra/magicBytes.ts`: validate jpg/png/webp magic bytes+size.
 - [x] 2.2 `modules/exams/infra/imageNormalizer.ts`: `@napi-rs/canvas` JPEG 1600px q82.
-- [ ] 2.3 `workers/pdfExtractWorker.ts`+`PdfTextExtractor.ts`: `images` mode (`paintImageXObject`,`getScreenshot` fallback), page caps, skipped count.
+- [x] 2.3 `workers/pdfExtractWorker.ts`+`PdfTextExtractor.ts`: `images` mode (`paintImageXObject`,`getScreenshot` fallback), page caps, skipped count.
 
 ## Phase 3: Generation + routes
 
