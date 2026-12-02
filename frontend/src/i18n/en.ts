@@ -30,4 +30,7 @@ export const en = {
   success: 'Success',
   retry: 'Retry',
   review: 'Review',
+  nav: {
+    exam: 'Exam'
+  }
 };

@@ -13,6 +13,9 @@ export const es = {
   success: 'Éxito',
   retry: 'Reintentar',
   review: 'Revisión',
+  nav: {
+    exam: 'Examen'
+  }
 };
 
 export const en = {
