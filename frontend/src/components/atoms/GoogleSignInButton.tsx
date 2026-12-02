@@ -20,7 +20,7 @@ export const GoogleSignInButton: React.FC<GoogleSignInButtonProps> = ({ disabled
       disabled={disabled}
     >
       <img src="https://www.google.com/favicon.ico" alt="" width={20} height={20} aria-hidden="true" />
-      {t('auth.googleLogin')}
+      {t('auth.googleLogin') as string}
     </Button>
   );
 };

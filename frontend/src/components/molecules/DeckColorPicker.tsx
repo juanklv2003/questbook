@@ -255,7 +255,7 @@ export function DeckColorPicker({
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-labelledby={labelId}
-        aria-label={t("up.colorTrigger")}
+        aria-label={t("up.colorTrigger") as string}
         onClick={() => setOpen((current) => !current)}
         className="flex w-full cursor-pointer items-center gap-3 rounded-lg border bg-background px-3 py-2 text-left text-sm transition-colors hover:bg-secondary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-60"
       >
@@ -278,7 +278,7 @@ export function DeckColorPicker({
           <div
             ref={panelRef}
             role="dialog"
-            aria-label={t("up.colorPanel")}
+            aria-label={t("up.colorPanel") as string}
             style={panelStyle}
             className="z-[60] flex flex-col gap-3 rounded-xl border bg-popover p-3 text-popover-foreground shadow-xl"
           >
@@ -286,7 +286,7 @@ export function DeckColorPicker({
               ref={areaRef}
               role="slider"
               tabIndex={0}
-              aria-label={t("up.colorDrag")}
+              aria-label={t("up.colorDrag") as string}
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={Math.round(hsv.s)}
@@ -318,7 +318,7 @@ export function DeckColorPicker({
               min={0}
               max={359}
               value={Math.round(hsv.h)}
-              aria-label={t("up.colorHue")}
+              aria-label={t("up.colorHue") as string}
               onChange={(event) => handleHueChange(Number(event.target.value))}
               // `appearance-none` borra el thumb nativo: hay que repintarlo o la
               // barra queda sin handle visible.
@@ -338,7 +338,7 @@ export function DeckColorPicker({
                     max={255}
                     value={rgb[channel]}
                     aria-label={
-                      channel === "r" ? t("up.colorRed") : channel === "g" ? t("up.colorGreen") : t("up.colorBlue")
+                      channel === "r" ? t("up.colorRed") as string : channel === "g" ? t("up.colorGreen") as string : t("up.colorBlue") as string
                     }
                     onChange={(event) => handleChannelChange(channel, event.target.value)}
                     className="w-full rounded-md border bg-background px-2 py-1 text-sm tabular-nums focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
@@ -348,8 +348,8 @@ export function DeckColorPicker({
             </div>
 
             <div className="flex flex-col gap-1">
-              <span className="text-[11px] font-medium text-muted-foreground">{t("up.colorPresets")}</span>
-              <div className="flex gap-2" role="group" aria-label={t("up.colorPresets")}>
+              <span className="text-[11px] font-medium text-muted-foreground">{t("up.colorPresets") as string}</span>
+              <div className="flex gap-2" role="group" aria-label={t("up.colorPresets") as string}>
                 {LEGACY_DECK_COLORS.map((preset) => {
                   const selected = legacyValue === preset
                   return (
@@ -358,7 +358,7 @@ export function DeckColorPicker({
                       type="button"
                       onClick={() => onChange(preset)}
                       aria-pressed={selected}
-                      aria-label={t("up.colorOption", { label: t(PRESET_LABEL_KEY[preset]) })}
+                      aria-label={t("up.colorOption", { label: t(PRESET_LABEL_KEY[preset]) } as string)}
                       className={`flex h-8 w-8 cursor-pointer items-center justify-center rounded-full ring-1 ring-black/10 transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 ${
                         selected ? "ring-2 ring-ring" : ""
                       }`}
@@ -373,8 +373,8 @@ export function DeckColorPicker({
 
             {saved.length > 0 && (
               <div className="flex flex-col gap-1">
-                <span className="text-[11px] font-medium text-muted-foreground">{t("up.colorSavedTitle")}</span>
-                <div className="flex flex-wrap gap-2" role="group" aria-label={t("up.colorSavedTitle")}>
+                <span className="text-[11px] font-medium text-muted-foreground">{t("up.colorSavedTitle") as string}</span>
+                <div className="flex flex-wrap gap-2" role="group" aria-label={t("up.colorSavedTitle") as string}>
                   {saved.map((savedHex) => {
                     const selected = currentHex.toLowerCase() === savedHex
                     return (
@@ -383,7 +383,7 @@ export function DeckColorPicker({
                           type="button"
                           onClick={() => onChange(savedHex)}
                           aria-pressed={selected}
-                          aria-label={t("up.colorApplySaved", { hex: savedHex })}
+                          aria-label={t("up.colorApplySaved", { hex: savedHex }) as string}
                           title={savedHex}
                           className={`flex h-8 w-8 cursor-pointer items-center justify-center rounded-full ring-1 ring-black/10 transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 ${
                             selected ? "ring-2 ring-ring" : ""
@@ -404,7 +404,7 @@ export function DeckColorPicker({
                             type="button"
                             onClick={() => onRemoveColor(savedHex)}
                             aria-label={t("up.colorDeleteSaved", { hex: savedHex })}
-                            title={t("up.colorDeleteSaved", { hex: savedHex })}
+                            title={t("up.colorDeleteSaved", { hex: savedHex }) as string}
                             className="absolute -right-1 -top-1 flex h-4 w-4 cursor-pointer items-center justify-center rounded-full border border-border bg-card text-muted-foreground shadow-sm transition-colors hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
                           >
                             <X className="h-2.5 w-2.5" aria-hidden="true" />
@@ -425,7 +425,7 @@ export function DeckColorPicker({
                     type="button"
                     onClick={() => onSaveColor(currentHex)}
                     disabled={!canSave}
-                    title={isSaved ? t("up.colorSaved") : undefined}
+                    title={isSaved ? t("up.colorSaved") as string : undefined}
                     className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-border px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors hover:bg-secondary/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-transparent"
                   >
                     {isSaved ? (
@@ -433,7 +433,7 @@ export function DeckColorPicker({
                     ) : (
                       <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                     )}
-                    {isSaved ? t("up.colorSaved") : t("up.colorSave")}
+                    {isSaved ? t("up.colorSaved") as string : t("up.colorSave") as string}
                   </button>
                 )}
                 <button
@@ -444,7 +444,7 @@ export function DeckColorPicker({
                   }}
                   className="cursor-pointer rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
                 >
-                  {t("up.colorClose")}
+                  {t("up.colorClose") as string}
                 </button>
               </div>
             </div>

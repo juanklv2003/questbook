@@ -32,8 +32,8 @@ type AuthView = 'login' | 'register' | 'forgot';
   const reduceMotion = useReducedMotion();
 
   const tabs: { id: Exclude<AuthView, 'forgot'>; label: string }[] = [
-    { id: 'login', label: t('auth.signIn') },
-    { id: 'register', label: t('auth.signUp') },
+    { id: 'login', label: t('auth.signIn') as string },
+    { id: 'register', label: t('auth.signUp') as string },
   ];
 
   // La vista "forgot" no tiene tab propia: se entra desde el link del login
@@ -53,7 +53,7 @@ type AuthView = 'login' | 'register' | 'forgot';
           />
           <div className="space-y-2">
             <h1 className="text-4xl font-bold tracking-tight">QuestBook</h1>
-            <p className="text-base text-muted-foreground">{t('auth.brandTagline')}</p>
+            <p className="text-base text-muted-foreground">{t('auth.brandTagline') as string}</p>
           </div>
         </div>
 
@@ -64,7 +64,7 @@ type AuthView = 'login' | 'register' | 'forgot';
         <div className="flex w-full max-w-md max-h-[calc(100dvh-4.5rem-env(safe-area-inset-bottom,0px))] short:max-h-[calc(100dvh-5rem-env(safe-area-inset-bottom,0px))] flex-col overflow-hidden rounded-2xl border bg-card text-foreground shadow-xl shadow-black/10 md:max-h-[calc(100dvh-7rem-env(safe-area-inset-bottom,0px))] md:w-1/2">
           <div
             role="tablist"
-            aria-label={t('auth.tabsLabel')}
+            aria-label={t('auth.tabsLabel') as string}
             className="grid shrink-0 grid-cols-2 gap-1 border-b bg-secondary/40 p-1.5"
           >
             {tabs.map((tab) => {

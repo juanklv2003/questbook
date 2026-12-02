@@ -14,7 +14,14 @@ export const es = {
   retry: 'Reintentar',
   review: 'Revisión',
   nav: {
-    exam: 'Examen'
+    exam: 'Examen',
+    progress: 'Progreso',
+    settings: 'Configuración',
+    home: 'Inicio',
+    logout: 'Cerrar sesión',
+    main: 'Principal',
+    newShort: 'Nuevo Corto',
+    newFull: 'Nuevo Completo'
   }
 };
 

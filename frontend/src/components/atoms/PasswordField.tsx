@@ -49,7 +49,7 @@ export const PasswordField = React.forwardRef<HTMLInputElement, PasswordFieldPro
             <Eye className="h-4 w-4" />
           )}
           <span className="sr-only">
-            {showPassword ? t("password.hide") : t("password.show")}
+            {showPassword ? t("password.hide") as string : t("password.show") as string}
           </span>
         </button>
       </div>

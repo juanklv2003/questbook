@@ -31,6 +31,13 @@ export const en = {
   retry: 'Retry',
   review: 'Review',
   nav: {
-    exam: 'Exam'
+    exam: 'Exam',
+    progress: 'Progress',
+    settings: 'Settings',
+    home: 'Home',
+    logout: 'Logout',
+    main: 'Main',
+    newShort: 'New Short',
+    newFull: 'New Full'
   }
 };

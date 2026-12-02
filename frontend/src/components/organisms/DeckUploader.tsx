@@ -56,9 +56,9 @@ export function DeckUploader({ onUpload, isGenerating, progress, isAiProcessing 
   }, []);
 
   const DIFFICULTY_OPTIONS: { value: Difficulty; label: string; description: string }[] = [
-    { value: 'easy', label: t("up.easy"), description: t("up.easyDesc") },
-    { value: 'medium', label: t("up.medium"), description: t("up.mediumDesc") },
-    { value: 'hard', label: t("up.hard"), description: t("up.hardDesc") },
+    { value: 'easy', label: t("up.easy") as string, description: t("up.easyDesc") as string },
+    { value: 'medium', label: t("up.medium") as string, description: t("up.mediumDesc") as string },
+    { value: 'hard', label: t("up.hard") as string, description: t("up.hardDesc") as string },
   ];
 
   const enqueueFiles = React.useCallback(async (incoming: FileList | File[]) => {
@@ -77,7 +77,7 @@ export function DeckUploader({ onUpload, isGenerating, progress, isAiProcessing 
             file,
             characters: null,
             loading: false,
-            error: t('gen.fileTooLarge', { maxMb: String(maxMb) }),
+            error: t('gen.fileTooLarge', { maxMb: String(maxMb) }) as string,
           },
         ]);
         continue;
@@ -97,7 +97,7 @@ export function DeckUploader({ onUpload, isGenerating, progress, isAiProcessing 
         setQueue((prev) =>
           prev.map((item) =>
             item.id === id
-              ? { ...item, loading: false, error: t('gen.pdfNoText') }
+              ? { ...item, loading: false, error: t('gen.pdfNoText') as string }
               : item
           )
         );
@@ -176,7 +176,7 @@ export function DeckUploader({ onUpload, isGenerating, progress, isAiProcessing 
     if (files.length === 0) return;
     const fallbackName = files.length === 1
       ? files[0].name.replace(/\.pdf$/i, '')
-      : t('up.multiPdfBookName');
+      : t('up.multiPdfBookName') as string;
     const name = deckName.trim() || fallbackName;
     onUpload(files, { name, cardCount, difficulty, color, language, questionBank });
   };

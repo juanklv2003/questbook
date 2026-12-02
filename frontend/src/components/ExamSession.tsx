@@ -1,12 +1,10 @@
-import { useParams, useState } from 'react';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ExamDTO, ExamItemDTO } from '../types/exam.types';
-import { useToast } from './hooks/useToast';
+import type { ExamDTO, ExamItemDTO } from '../types/exam.types';
 
 export function ExamSession({ examId }: { examId: string }) {
   const { data: exam, isLoading } = useQuery<ExamDTO>(['exam', examId]);
   const navigate = useNavigate();
-  const { show } = useToast();
 
   if (isLoading) return <div>Cargando examen...</div>;
 

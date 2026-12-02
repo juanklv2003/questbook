@@ -29,7 +29,7 @@ export function ProgressPanel({ totalBooks, totalCards, averageProgress, books }
         <div className="flex flex-col gap-1 rounded-xl border bg-muted/40 px-3 py-3">
           <dt className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
             <BookOpen className="h-3.5 w-3.5" aria-hidden="true" />
-            {t("progress.books")}
+            {t("progress.books") as string}
           </dt>
           <dd className="text-xl font-bold tracking-tight" aria-label={totalBooks === 1 ? t("progress.booksOne", { count: totalBooks }) : t("progress.booksOther", { count: totalBooks })}>
             {totalBooks}
@@ -38,7 +38,7 @@ export function ProgressPanel({ totalBooks, totalCards, averageProgress, books }
         <div className="flex flex-col gap-1 rounded-xl border bg-muted/40 px-3 py-3">
           <dt className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
             <Layers className="h-3.5 w-3.5" aria-hidden="true" />
-            {t("progress.cards")}
+            {t("progress.cards") as string}
           </dt>
           <dd className="text-xl font-bold tracking-tight" aria-label={totalCards === 1 ? t("book.cardsOne", { count: totalCards }) : t("book.cardsOther", { count: totalCards })}>
             {totalCards}
@@ -47,11 +47,11 @@ export function ProgressPanel({ totalBooks, totalCards, averageProgress, books }
         <div className="flex flex-col gap-1 rounded-xl border bg-muted/40 px-3 py-3">
           <dt className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
             <ChartColumn className="h-3.5 w-3.5" aria-hidden="true" />
-            {t("progress.average")}
+            {t("progress.average") as string}
           </dt>
           <dd
             className="text-xl font-bold tracking-tight"
-            aria-label={averageProgress !== null ? t("progress.averageAria", { value: averageProgress }) : t("progress.averageEmpty")}
+            aria-label={averageProgress !== null ? t("progress.averageAria", { value: averageProgress }) as string : t("progress.averageEmpty") as string}
           >
             {averageProgress !== null ? `${averageProgress}%` : "—"}
           </dd>
@@ -63,13 +63,13 @@ export function ProgressPanel({ totalBooks, totalCards, averageProgress, books }
           <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
             <ChartColumn className="h-6 w-6" aria-hidden="true" />
           </span>
-          <p className="text-sm font-semibold tracking-tight">{t("progress.emptyTitle")}</p>
+          <p className="text-sm font-semibold tracking-tight">{t("progress.emptyTitle") as string}</p>
           <p className="max-w-xs text-sm leading-relaxed text-muted-foreground">
-            {t("progress.emptyDesc")}
+            {t("progress.emptyDesc") as string}
           </p>
         </div>
       ) : (
-        <ul className="flex flex-col gap-3" aria-label={t("progress.listAria")}>
+        <ul className="flex flex-col gap-3" aria-label={t("progress.listAria") as string}>
           {books.map((book) => {
             const clamped =
               typeof book.progress === "number" ? Math.min(100, Math.max(0, Math.round(book.progress))) : null
@@ -77,10 +77,10 @@ export function ProgressPanel({ totalBooks, totalCards, averageProgress, books }
               <li key={book.id} className="rounded-xl border px-4 py-3">
                 <div className="flex items-baseline justify-between gap-3">
                   <p className="min-w-0 truncate text-sm font-semibold tracking-tight" title={book.name}>
-                    {book.name || t("progress.untitled")}
+                    {book.name || t("progress.untitled") as string}
                   </p>
-                  <p className="shrink-0 text-xs font-medium text-muted-foreground" aria-label={book.cards === 1 ? t("book.cardsOne", { count: book.cards }) : t("book.cardsOther", { count: book.cards })}>
-                    {book.cards === 1 ? t("book.cardsOne", { count: book.cards }) : t("book.cardsOther", { count: book.cards })}
+                  <p className="shrink-0 text-xs font-medium text-muted-foreground" aria-label={book.cards === 1 ? t("book.cardsOne", { count: book.cards }) as string : t("book.cardsOther", { count: book.cards }) as string}>
+                    {book.cards === 1 ? t("book.cardsOne", { count: book.cards }) as string : t("book.cardsOther", { count: book.cards }) as string}
                   </p>
                 </div>
                 {clamped !== null ? (
@@ -92,7 +92,7 @@ export function ProgressPanel({ totalBooks, totalCards, averageProgress, books }
                         aria-valuenow={clamped}
                         aria-valuemin={0}
                         aria-valuemax={100}
-                        aria-label={t("progress.bookProgressAria", { name: book.name, value: clamped })}
+                        aria-label={t("progress.bookProgressAria", { name: book.name, value: clamped }) as string}
                       >
                         <div className="h-full rounded-full bg-primary" style={{ width: `${clamped}%` }} />
                       </div>
@@ -100,7 +100,7 @@ export function ProgressPanel({ totalBooks, totalCards, averageProgress, books }
                     </div>
                   </div>
                 ) : (
-                  <p className="mt-2 text-xs text-muted-foreground">{t("progress.noData")}</p>
+                  <p className="mt-2 text-xs text-muted-foreground">{t("progress.noData") as string}</p>
                 )}
               </li>
             )

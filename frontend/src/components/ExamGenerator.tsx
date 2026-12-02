@@ -1,8 +1,7 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { SubmitAttemptInput } from '../types/exam.types';
 import { UPLOAD_CONFIG, MAX_EXAM_IMAGES } from '../lib/uploadConfig';
-import { useToast } from './hooks/useToast';
+
 
 export interface ExamGeneratorProps {
   initialImages?: Array<{ data: string; mimeType: string }>;
@@ -19,7 +18,6 @@ export function ExamGenerator({ initialImages }: ExamGeneratorProps) {
   const [error, setError] = useState<string | null>(null);
   const [progress, setProgress] = useState<'idle' | 'uploading' | 'generating'>('idle');
   const imageInputRef = useRef<HTMLInputElement>(null);
-  const { show } = useToast();
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;

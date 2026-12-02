@@ -31,7 +31,7 @@ export function StudySessionContainer({
     return (
       <div className="flex flex-col items-center justify-center min-h-[400px] gap-4">
         <Loader2 className="w-8 h-8 animate-spin text-primary" />
-        <p className="text-muted-foreground">{t("study.loading")}</p>
+        <p className="text-muted-foreground">{t("study.loading") as string}</p>
       </div>
     );
   }
@@ -40,8 +40,8 @@ export function StudySessionContainer({
     return (
       <div className="flex flex-col items-center justify-center min-h-[400px] gap-4">
         <AlertCircle className="w-12 h-12 text-rose-500" />
-        <p className="text-muted-foreground">{error || t("study.empty")}</p>
-        <Button variant="outline" onClick={onBack}>{t("study.back")}</Button>
+        <p className="text-muted-foreground">{error || t("study.empty") as string}</p>
+        <Button variant="outline" onClick={onBack}>{t("study.back") as string}</Button>
       </div>
     );
   }
@@ -170,24 +170,24 @@ function StudySessionInner({
         <div className="w-24 h-24 rounded-full bg-emerald-100 dark:bg-emerald-900/30 flex items-center justify-center mb-4">
           <span className="text-4xl">🎉</span>
         </div>
-        <h2 className="text-3xl font-bold tracking-tight">{t("study.finishedTitle")}</h2>
+        <h2 className="text-3xl font-bold tracking-tight">{t("study.finishedTitle") as string}</h2>
         <p className="text-muted-foreground max-w-md">
-          {t("study.finishedDesc", { total })}
+          {t("study.finishedDesc", { total }) as string}
         </p>
         <p className="text-xs text-muted-foreground max-w-md">
-          {t("study.finishedKept")}
+          {t("study.finishedKept") as string}
         </p>
         <div className="mt-4 flex flex-col sm:flex-row gap-3">
           <Button variant="outline" size="lg" onClick={handleReshuffle}>
             <Shuffle className="w-4 h-4 mr-2" aria-hidden="true" />
-            {t("study.reroll")}
+            {t("study.reroll") as string}
           </Button>
           <Button variant="outline" size="lg" onClick={handleRestart}>
             <RotateCcw className="w-4 h-4 mr-2" aria-hidden="true" />
-            {t("study.restart")}
+            {t("study.restart") as string}
           </Button>
           <Button onClick={onBack} size="lg">
-            {t("study.backToPanel")}
+            {t("study.backToPanel") as string}
           </Button>
         </div>
         <RestartStudyDialog
@@ -224,14 +224,14 @@ function StudySessionInner({
             ) : (
               <AlertCircle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             )}
-            {isOffline ? t("study.sessionOffline") : t("study.sessionError")}
+            {isOffline ? t("study.sessionOffline") as string : t("study.sessionError") as string}
           </p>
         </div>,
         document.body
       )}
       <div className="w-full flex justify-start">
         <Button variant="ghost" size="sm" onClick={handleBack} disabled={isEvaluating} className="text-foreground">
-          <ArrowLeft className="w-4 h-4 mr-2" /> {t("study.back")}
+          <ArrowLeft className="w-4 h-4 mr-2" /> {t("study.back") as string}
         </Button>
       </div>
 
@@ -247,11 +247,11 @@ function StudySessionInner({
         >
           <div className="pointer-events-auto flex flex-col gap-3 rounded-xl border bg-card/95 p-4 shadow-lg backdrop-blur sm:flex-row sm:items-center">
             <p className="flex-1 text-sm text-muted-foreground">
-              {t("study.resumePrompt", { current: pendingResume.current, total: pendingResume.total })}
+              {t("study.resumePrompt", { current: pendingResume.current, total: pendingResume.total }) as string}
             </p>
             <div className="flex shrink-0 gap-2">
               <Button size="sm" onClick={resumeProgress} className="pointer-events-auto">
-                {t("study.resumeYes", { current: pendingResume.current, total: pendingResume.total })}
+                {t("study.resumeYes", { current: pendingResume.current, total: pendingResume.total }) as string}
               </Button>
               <Button size="sm" variant="outline" onClick={handleRestart} className="pointer-events-auto">
                 {t("study.restart")}

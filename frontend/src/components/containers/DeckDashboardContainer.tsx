@@ -107,7 +107,7 @@ export function DeckDashboardContainer({
             >
               <span>{shelfError}</span>
               <Button variant="ghost" size="sm" onClick={clearShelfError}>
-                {t("dash.understood")}
+                {t("dash.understood") as string}
               </Button>
             </div>
           )}
@@ -168,13 +168,13 @@ export function DeckDashboardContainer({
             <div className="w-20 h-20 rounded-2xl bg-primary/5 flex items-center justify-center border border-primary/10 mb-4">
               <BookOpen className="w-10 h-10 text-primary/40" />
             </div>
-            <h3 className="text-xl font-medium mb-2">{t("dash.emptyTitle")}</h3>
+            <h3 className="text-xl font-medium mb-2">{t("dash.emptyTitle") as string}</h3>
             <p className="text-muted-foreground max-w-sm mb-6 text-center px-4">
-              {t("dash.emptyDescription")}
+              {t("dash.emptyDescription") as string}
             </p>
             <Button onClick={() => setShowUploader(true)}>
               <Plus className="w-4 h-4 mr-2" />
-              {t("dash.emptyCta")}
+              {t("dash.emptyCta") as string}
             </Button>
           </div>
         </div>

@@ -26,22 +26,22 @@ export function Navbar({ onGoHome, onLogout, onOpenCreator, onNavigate }: Navbar
   const navigate = onNavigate ?? (() => {})
 
   const LINKS: { route: TopbarRoute; label: string; icon: typeof User }[] = [
-    { route: "progress", label: t("nav.progress"), icon: TrendingUp },
-    { route: "settings", label: t("nav.settings"), icon: Settings },
+    { route: "progress", label: t("nav.progress") as string, icon: TrendingUp },
+    { route: "settings", label: t("nav.settings") as string, icon: Settings },
   ]
 
   return (
     <header className="sticky top-3 z-40 w-full">
       <div className="container mx-auto w-full max-w-6xl px-3 sm:px-4">
         <nav
-          aria-label={t("nav.main")}
+          aria-label={t("nav.main") as string}
           className="flex h-14 items-center justify-between gap-3 rounded-2xl border bg-card px-3 shadow-[0_10px_28px_rgba(46,28,14,0.22)] sm:px-5"
         >
         {/* Logo — back to the library */}
         <button
           type="button"
           onClick={onGoHome}
-          aria-label={t("nav.home")}
+          aria-label={t("nav.home") as string}
           className="-ml-1.5 flex cursor-pointer items-center gap-2.5 rounded-lg px-1.5 py-1 transition-colors duration-200 hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
         >
           <span className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-lg">
@@ -79,8 +79,8 @@ export function Navbar({ onGoHome, onLogout, onOpenCreator, onNavigate }: Navbar
             className="h-9 px-3 sm:h-10 sm:px-4 bg-primary text-primary-foreground hover:bg-primary/90 shadow-md"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
-            <span className="sm:hidden">{t("nav.newShort")}</span>
-            <span className="hidden sm:inline">{t("nav.newFull")}</span>
+            <span className="sm:hidden">{t("nav.newShort") as string}</span>
+            <span className="hidden sm:inline">{t("nav.newFull") as string}</span>
           </Button>
 
           <Button
@@ -88,8 +88,8 @@ export function Navbar({ onGoHome, onLogout, onOpenCreator, onNavigate }: Navbar
             variant="ghost"
             size="icon"
             onClick={onLogout}
-            aria-label={t("nav.logout")}
-            title={t("nav.logout")}
+            aria-label={t("nav.logout") as string}
+            title={t("nav.logout") as string}
             className="h-9 w-9 select-none rounded-full text-muted-foreground transition-colors duration-200 hover:text-foreground"
           >
             <LogOut className="h-4 w-4" aria-hidden="true" />

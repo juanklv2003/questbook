@@ -1,11 +1,8 @@
-import { useParams, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { ExamAttemptDTO, ExamDTO } from '../types/exam.types';
-import { useToast } from './hooks/useToast';
+import { useState } from 'react';
+import type { ExamAttemptDTO, ExamDTO } from '../types/exam.types';
 
 export function ExamReview({ examId }: { examId: string }) {
   const { data: attempt, isLoading } = useQuery<ExamAttemptDTO>(['attempt', examId]);
-  const { show } = useToast();
 
   if (isLoading) return <div>Cargando revisión...</div>;
 
@@ -24,14 +21,14 @@ export function ExamReview({ examId }: { examId: string }) {
       </p>
 
       <div className="grid grid-cols-2 gap-4 mb-6">
-        {attempt.perItemGraded.map((item, i) => (
-          <div key={i} className="p-4 rounded bg-muted/50">
+        {attempt.perItemGraded.map((item: { ordinal: number; feedback: string }) => (
+          <div key={item.ordinal} className="p-4 rounded bg-muted/50">
             <p className="font-medium">Pregunta {item.ordinal + 1}:</p>
             <p>{item.feedback}</p>
             {item.nuance && <p className="text-sm text-muted-600">{item.nuance}</p>}
             {item.improvements?.length && (
               <ul className="list-disc list-inside mt-2 text-sm">
-                {item.improvements.map((imp) => (
+                {item.improvements.map((imp: string) => (
                   <li key="imp">{imp}</li>
                 ))}
               </ul>
