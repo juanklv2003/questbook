@@ -54,7 +54,7 @@ Chain strategy: `stacked-to-main` — every PR targets `main` and merges in orde
 - [x] 3.2 `modules/exams/infra/GeminiExamGenerator.ts`: 4 images/call, per-mode shape, validated per item; exactly one item per image (all-or-nothing).
 - [x] 3.3 `modules/exams/infra/CloudinaryExamImageStorage.ts`: `image`/`authenticated` upload+fetch+delete.
 - [x] 3.4 `modules/exams/useCases/GenerateExamUseCase.ts`: validate→dedupe→cap→generate (total budget)→upload→tx insert; best-effort cleanup; no partial exam.
-- [ ] 3.5 `modules/exams/infra/PostgresExamRepository.ts`: `create` in one transaction (exam + all items, ordinals from array order), `findByIdForUser`, `findItems`, `findItemById`, `findAllByUser`.
+- [x] 3.5 `modules/exams/infra/PostgresExamRepository.ts`: `create` in one transaction (exam + all items, ordinals from array order), `findByIdForUser`, `findItems`, `findItemById`, `findAllByUser`.
 - [ ] 3.6 `modules/exams/http/ExamRouter.ts`+`ExamController.ts`+multer: POST/GET `/exams`, GET `/exams/:id`, owner-checked image stream; mount `app.ts`.
 - [ ] 3.7 Verify: curl mixed, bad type 400, item cap, no image 422 (nothing saved), non-owner 403; `npm run build --prefix backend`.
 

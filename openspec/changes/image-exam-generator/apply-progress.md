@@ -25,7 +25,7 @@
 - [x] 3.3 `modules/exams/infra/CloudinaryExamImageStorage.ts`: authenticated upload via `upload_stream`, signed private download for reads, idempotent destroy with `type: 'authenticated'`.
 - [x] 3.4 `modules/exams/useCases/GenerateExamUseCase.ts`: name/empty checks → dedupe → cap rejection → generate within total budget → sequential upload → atomic insert; best-effort cleanup of every uploaded publicId on any later failure.
 
-Progress: **12/29 tasks complete.**
+Progress: **13/29 tasks complete.**
 
 ## Files Changed
 
