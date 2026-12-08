@@ -66,6 +66,7 @@ async function run() {
         status VARCHAR(20) NOT NULL DEFAULT 'in_progress'
           CHECK (status IN ('in_progress', 'submitted')),
         answers JSONB NOT NULL DEFAULT '{}'::jsonb,
+        per_item_graded JSONB NOT NULL DEFAULT '[]'::jsonb,
         score INT,
         max_score INT,
         started_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
@@ -76,6 +77,11 @@ async function run() {
     // Index: owning learner's exams in recency order.
     await sql`
       CREATE INDEX IF NOT EXISTS idx_exams_user_created ON exams (user_id, created_at);
+    `;
+    // Older rows were created before grading was stored per item; the column is
+    // added here so `migrate:exams` also repairs an already-created table.
+    await sql`
+      ALTER TABLE exam_attempts ADD COLUMN IF NOT EXISTS per_item_graded JSONB NOT NULL DEFAULT '[]'::jsonb;
     `;
     // Index: exam_items(exam_id, ordinal) is already covered by the UNIQUE
     // (exam_id, ordinal) constraint above; only the two remaining indexes are created.

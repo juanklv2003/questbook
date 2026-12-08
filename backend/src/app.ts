@@ -60,11 +60,13 @@ app.use(cookieParser());
 import { deckRouter } from './modules/decks/http/DeckRouter';
 import { evaluationRouter } from './modules/evaluations/http/EvaluationRouter';
 import { authRouter, authMiddleware } from './modules/auth/http/AuthRouter';
+import { examRouter } from './modules/exams/http/ExamRouter';
 
 // Mount routers under /api/v1 here
 app.use('/api/v1/auth', authRouter);
 app.use('/api/v1/decks', authMiddleware.requireAuth, deckRouter);
 app.use('/api/v1/evaluations', authMiddleware.requireAuth, evaluationRouter);
+app.use('/api/v1/exams', authMiddleware.requireAuth, examRouter);
 
 app.get('/api/v1/health', async (_req, res) => {
   let schemaMissing: string[] = [];
@@ -107,6 +109,13 @@ app.get('/api/v1/health', async (_req, res) => {
       directUploadBaseUrl: env.API_PUBLIC_BASE_URL
         ? `${env.API_PUBLIC_BASE_URL}/decks/generate`
         : undefined,
+    },
+    exams: {
+      maxItems: env.EXAM_MAX_ITEMS,
+      imageMaxMb: env.EXAM_IMAGE_MAX_MB,
+      maxPdfPages: env.EXAM_MAX_PDF_PAGES,
+      answerMaxChars: env.EXAM_ANSWER_MAX_CHARS,
+      generationTotalTimeoutMs: env.AI_EXAM_TOTAL_TIMEOUT_MS,
     },
   });
 });

@@ -23,6 +23,7 @@ export const REQUIRED_SCHEMA_COLUMNS: readonly RequiredColumn[] = [
   { table: 'exams', column: 'mode' },
   { table: 'exam_items', column: 'reference' },
   { table: 'exam_attempts', column: 'status' },
+  { table: 'exam_attempts', column: 'per_item_graded' },
 ];
 
 /** Columnas requeridas que NO existen (`tabla.columna`), en el orden declarado. */

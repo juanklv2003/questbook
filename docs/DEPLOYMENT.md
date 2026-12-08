@@ -55,6 +55,7 @@ npx ts-node src/scripts/migratePasswordReset.ts   # tabla password_reset_tokens 
 npm run migrate:google-auth                       # OAuth Google (provider, oauth_exchange_codes)
 npm run migrate:flashcards-index                  # índice flashcards(deck_id) — rendimiento listado
 npm run migrate:deck-pdf-sources                  # decks.pdf_source_names (nombres de los PDFs origen)
+npm run migrate:exams                             # exams / exam_items / exam_attempts (exámenes de imágenes)
 ```
 
 > Las migraciones son idempotentes (usan `IF NOT EXISTS`), así que re-ejecutarlas es seguro.

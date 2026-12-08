@@ -144,6 +144,7 @@ async function initDb() {
         status VARCHAR(20) NOT NULL DEFAULT 'in_progress'
           CHECK (status IN ('in_progress', 'submitted')),
         answers JSONB NOT NULL DEFAULT '{}'::jsonb,
+        per_item_graded JSONB NOT NULL DEFAULT '[]'::jsonb,
         score INT,
         max_score INT,
         started_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
