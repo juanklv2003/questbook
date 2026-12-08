@@ -9,7 +9,7 @@ export type TranslationKey = keyof Dict;
 const STORAGE_KEY = "andel-lang";
 const DEFAULT_LOCALE: Locale = "es";
 
-const dictionaries: Record<Locale, Record<TranslationKey, string | object>> = { es, en };
+const dictionaries: Record<Locale, Record<TranslationKey, string>> = { es, en };
 
 function isLocale(value: unknown): value is Locale {
   return value === "es" || value === "en";
@@ -68,8 +68,7 @@ export function LanguageProvider({ children }: { children: React.ReactNode }) {
 
   const t = React.useCallback(
     (key: TranslationKey, vars?: Record<string, string | number>): string => {
-      const value = dictionaries[locale][key] ?? dictionaries.es[key] ?? key;
-      let text: string = typeof value === 'string' ? value : String((value: any)?.exam || key);
+      let text: string = dictionaries[locale][key] ?? dictionaries.es[key] ?? key;
       if (vars) {
         for (const [name, value] of Object.entries(vars)) {
           text = text.split(`{${name}}`).join(String(value));

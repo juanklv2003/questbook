@@ -358,7 +358,7 @@ export function DeckColorPicker({
                       type="button"
                       onClick={() => onChange(preset)}
                       aria-pressed={selected}
-                      aria-label={t("up.colorOption", { label: t(PRESET_LABEL_KEY[preset]) } as string)}
+                      aria-label={t("up.colorOption", { label: t(PRESET_LABEL_KEY[preset]) })}
                       className={`flex h-8 w-8 cursor-pointer items-center justify-center rounded-full ring-1 ring-black/10 transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/60 ${
                         selected ? "ring-2 ring-ring" : ""
                       }`}
