@@ -1,5 +1,6 @@
 import { Request, Response } from 'express';
 import { z } from 'zod';
+import { env } from '../../../config/env';
 import { AppError } from '../../../core/errors/AppError';
 import { examModeSchema } from '../domain/Exam';
 import { Exam } from '../domain/Exam';
@@ -8,6 +9,7 @@ import { GenerateExamUseCase } from '../useCases/GenerateExamUseCase';
 import { ExamUseCases, SubmitAttemptInput } from '../useCases/ExamUseCases';
 import { IExamImageStoragePort } from '../domain/IExamImageStoragePort';
 import { IPdfImageExtractorPort } from '../domain/IPdfImageExtractorPort';
+import { ITokenServicePort } from '../../auth/domain/ITokenServicePort';
 import { normalizeExamImage } from '../infra/imageNormalizer';
 import { validateExamImage } from '../infra/magicBytes';
 import type { ExamImage } from '../domain/ExamImage';
@@ -96,8 +98,39 @@ export class ExamController {
     private readonly generateExamUseCase: GenerateExamUseCase,
     private readonly examUseCases: ExamUseCases,
     private readonly storage: IExamImageStoragePort,
-    private readonly pdfExtractor: IPdfImageExtractorPort
+    private readonly pdfExtractor: IPdfImageExtractorPort,
+    private readonly tokenService: ITokenServicePort
   ) {}
+
+  /**
+   * Short-lived JWT so the browser can POST the multipart exam straight to
+   * Render. Vercel caps proxied requests (`rewrites` to an external host) at
+   * 120s, and creating an exam from a PDF takes longer than that on the free
+   * plan: without this the proxy aborts with its own 502 and nothing is saved.
+   */
+  createDirectUploadToken = async (req: Request, res: Response): Promise<void> => {
+    const user = req.user;
+    if (!user?.userId || !user.email) throw new AppError(401, 'No autenticado.');
+
+    if (!env.API_PUBLIC_BASE_URL) {
+      throw new AppError(
+        503,
+        'La creación directa de exámenes no está configurada en el servidor (API_PUBLIC_BASE_URL).'
+      );
+    }
+
+    const expiresInSeconds = 900;
+    const token = this.tokenService.generateToken(
+      { userId: user.userId, email: user.email },
+      `${expiresInSeconds}s`
+    );
+
+    res.status(200).json({
+      token,
+      uploadUrl: `${env.API_PUBLIC_BASE_URL}/exams`,
+      expiresInSeconds,
+    });
+  };
 
   /** POST /exams — multipart: images[], pdfs[], name, mode. */
   create = async (req: Request, res: Response): Promise<void> => {

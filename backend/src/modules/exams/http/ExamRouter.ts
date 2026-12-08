@@ -10,6 +10,8 @@ import { PdfImageExtractor } from '../infra/PdfImageExtractor';
 import { GeminiExamGenerator } from '../infra/GeminiExamGenerator';
 import { GeminiExamGrader } from '../infra/GeminiExamGrader';
 import { GeminiFailover } from '../../../core/ai/GeminiFailover';
+import { JwtTokenService } from '../../auth/infra/JwtTokenService';
+import { env } from '../../../config/env';
 import { ExamController } from './ExamController';
 import { examUpload } from './examUpload';
 
@@ -20,6 +22,7 @@ const imageStorage = new CloudinaryExamImageStorage();
 const pdfExtractor = new PdfImageExtractor();
 const examGenerator = new GeminiExamGenerator(new GeminiFailover());
 const examGrader = new GeminiExamGrader();
+const tokenService = new JwtTokenService(env.JWT_SECRET);
 
 // 2. Use cases
 const generateExamUseCase = new GenerateExamUseCase(examRepo, imageStorage, examGenerator);
@@ -30,12 +33,15 @@ const examController = new ExamController(
   generateExamUseCase,
   examUseCases,
   imageStorage,
-  pdfExtractor
+  pdfExtractor,
+  tokenService
 );
 
 // 4. Router — auth is mounted by app.ts on /api/v1/exams.
 const examRouter = Router();
 
+// Must precede `/:examId`, otherwise it would be read as an exam id.
+examRouter.post('/direct-upload-token', catchAsync(examController.createDirectUploadToken));
 examRouter.post('/', examGenerateLimiter, examUpload, catchAsync(examController.create));
 examRouter.get('/', catchAsync(examController.list));
 examRouter.get('/:examId', catchAsync(examController.getOne));

@@ -1,6 +1,10 @@
 import * as React from 'react';
 import apiClient from '../lib/axios';
 import { getApiErrorMessage } from '../lib/apiErrorMessage';
+import {
+  createExamDirectly,
+  type ExamDirectUploadTokenResponse,
+} from '../lib/directExamUpload';
 import { getExamImageMaxMb, loadUploadLimits } from '../lib/uploadConfig';
 import { useLanguage } from '../i18n/LanguageContext';
 import type {
@@ -17,6 +21,42 @@ export interface CreateExamInput {
   mode: ExamMode;
   images: File[];
   pdfs: File[];
+}
+
+/**
+ * Mints the short-lived token for the direct upload. A 503 means the server has
+ * no public API base URL (local dev), so the caller falls back to the proxied
+ * route instead of failing.
+ */
+async function requestDirectUploadToken(): Promise<ExamDirectUploadTokenResponse | null> {
+  try {
+    const { data } = await apiClient.post<ExamDirectUploadTokenResponse>(
+      '/exams/direct-upload-token'
+    );
+    return data?.token && data?.uploadUrl ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Direct to Render when possible; the proxy path only serves local/dev setups. */
+async function submitExam(
+  form: FormData,
+  totalBytes: number,
+  onProgress: (percent: number) => void
+): Promise<Exam> {
+  const direct = await requestDirectUploadToken();
+  if (direct) {
+    return createExamDirectly(direct.uploadUrl, direct.token, form, totalBytes, onProgress);
+  }
+
+  const { data } = await apiClient.post<{ exam: Exam }>('/exams', form, {
+    onUploadProgress: (event) => {
+      if (!event.total) return;
+      onProgress(Math.round((event.loaded / event.total) * 100));
+    },
+  });
+  return data.exam;
 }
 
 /** Library state for the learner's image exams. */
@@ -65,15 +105,14 @@ export function useExams() {
       input.images.forEach((file) => form.append('images', file));
       input.pdfs.forEach((file) => form.append('pdfs', file));
 
-      const { data } = await apiClient.post<{ exam: Exam }>('/exams', form, {
-        onUploadProgress: (event) => {
-          if (!event.total) return;
-          setCreateProgress(Math.round((event.loaded / event.total) * 100));
-        },
-      });
+      const totalBytes = [...input.images, ...input.pdfs].reduce(
+        (sum, file) => sum + file.size,
+        0
+      );
+      const exam = await submitExam(form, totalBytes, setCreateProgress);
 
-      setExams((prev) => [data.exam, ...prev]);
-      return data.exam;
+      setExams((prev) => [exam, ...prev]);
+      return exam;
     } catch (requestError) {
       const message = getApiErrorMessage(requestError, t, 'examCreate');
       setError(message);
