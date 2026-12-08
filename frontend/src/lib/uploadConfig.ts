@@ -10,7 +10,7 @@ const DEFAULT_CLOUDINARY_MAX_BYTES = 10 * 1024 * 1024;
 const DEFAULT_DECK_SOURCE_TEXT_CAP = 1_000_000;
 
 /** Defaults mirror the backend clamps in `config/env.ts`. */
-const DEFAULT_EXAM_MAX_ITEMS = 20;
+const DEFAULT_EXAM_MAX_ITEMS = 40;
 const DEFAULT_EXAM_IMAGE_MAX_MB = 8;
 const DEFAULT_EXAM_MAX_PDF_PAGES = 25;
 const DEFAULT_EXAM_ANSWER_MAX_CHARS = 2000;

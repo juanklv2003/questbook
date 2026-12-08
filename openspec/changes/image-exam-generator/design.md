@@ -106,7 +106,7 @@ No runner (`strict_tdd: false`). Gates: both `npm run build`s, then curl/UI: mix
 
 ## Migration / Rollout
 
-`scripts/migrateExams.ts` creates tables/indexes (`IF NOT EXISTS`); `--down` drops in FK order. Rollback: revert + `--down`. Migrate → deploy. `schemaGuard` gains `exams.mode`, `exam_items.reference`, `exam_attempts.status` (warn-only). New env: `EXAM_MAX_ITEMS` 20, `EXAM_IMAGE_MAX_MB` 8, `EXAM_MAX_PDF_PAGES` 25, `AI_EXAM_*_TIMEOUT_MS`, `EXAM_ANSWER_MAX_CHARS` 2000, exposed via `/health` and `uploadConfig.ts`.
+`scripts/migrateExams.ts` creates tables/indexes (`IF NOT EXISTS`); `--down` drops in FK order. Rollback: revert + `--down`. Migrate → deploy. `schemaGuard` gains `exams.mode`, `exam_items.reference`, `exam_attempts.status` (warn-only). New env: `EXAM_MAX_ITEMS` 40, `EXAM_IMAGE_MAX_MB` 8, `EXAM_MAX_PDF_PAGES` 25, `AI_EXAM_*_TIMEOUT_MS`, `EXAM_ANSWER_MAX_CHARS` 2000, exposed via `/health` and `uploadConfig.ts`.
 
 ## Open Questions
 

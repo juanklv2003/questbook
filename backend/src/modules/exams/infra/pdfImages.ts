@@ -14,7 +14,7 @@ import { detectExamImageFormat, type ExamImageFormat } from './magicBytes';
 const IMAGE_THRESHOLD_PX = 160;
 
 /** Hard safety cap on returned images; the use case applies `EXAM_MAX_ITEMS`. */
-const MAX_IMAGES = 40;
+const MAX_IMAGES = 100;
 
 /**
  * Below this many non-whitespace characters a page is a scan and gets rendered;

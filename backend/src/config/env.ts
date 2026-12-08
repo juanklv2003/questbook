@@ -34,7 +34,7 @@ const envSchema = z.object({
   // Caracteres de texto del PDF incluidos en UNA llamada a la IA (default 200_000).
   AI_DECK_PROMPT_CHARS_PER_CALL: z.string().optional(),
   // --- Image exam generator ---
-  // Max items (figures/pages/uploads) a single exam can hold (default 20).
+  // Max items (figures/pages/uploads) a single exam can hold (default 40).
   EXAM_MAX_ITEMS: z.string().optional(),
   // Max size (MB) of one exam image (default 8).
   EXAM_IMAGE_MAX_MB: z.string().optional(),
@@ -222,8 +222,8 @@ export const env = {
     20_000,
     500_000
   ),
-  /** Max items (figures/pages/uploads) a single exam can hold (default 20). */
-  EXAM_MAX_ITEMS: clampInt(_env.data.EXAM_MAX_ITEMS, 20, 1, 100),
+  /** Max items (figures/pages/uploads) a single exam can hold (default 40). */
+  EXAM_MAX_ITEMS: clampInt(_env.data.EXAM_MAX_ITEMS, 40, 1, 100),
   /** Max size (MB) of one exam image (default 8). */
   EXAM_IMAGE_MAX_MB: clampInt(_env.data.EXAM_IMAGE_MAX_MB, 8, 1, 50),
   /** Max PDF pages scanned for exam images (default 25). */
