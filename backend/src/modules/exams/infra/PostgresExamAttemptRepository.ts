@@ -1,6 +1,6 @@
 import { Pool } from '@neondatabase/serverless';
 import { ExamAttempt, ExamAttemptStatus } from '../domain/ExamAttempt';
-import { IExamAttemptRepository } from '../domain/IExamAttemptRepository';
+import { IExamAttemptRepository, ExamAttemptRecord, ExamAttemptSummary } from '../domain/IExamAttemptRepository';
 
 const pool = new Pool({ connectionString: process.env.DATABASE_URL });
 
@@ -31,13 +31,24 @@ export class PostgresExamAttemptRepository implements IExamAttemptRepository {
     status: 'in_progress' | 'submitted';
     answers: any[];
     startedAt: string;
-  }): Promise<{ id: string; exam_id: string; user_id: string; status: string; answers: any[]; started_at: string; per_item_graded: any[] }> {
+  }): Promise<ExamAttemptRecord> {
     const result = await query(`
       INSERT INTO exam_attempts (user_id, exam_id, status, answers, started_at)
       VALUES ($1, $2, $3, $4, $5)
       RETURNING id, exam_id, user_id, status, answers, started_at, per_item_graded
     `, [input.userId, input.examId, input.status, JSON.stringify(input.answers), input.startedAt]);
-    return result.rows[0];
+    const row = result.rows[0];
+    return {
+      id: row.id,
+      examId: row.exam_id,
+      userId: row.user_id,
+      status: row.status,
+      answers: row.answers ? (typeof row.answers === 'string' ? JSON.parse(row.answers) : row.answers) : [],
+      startedAt: row.started_at,
+      perItemGraded: row.per_item_graded
+        ? (typeof row.per_item_graded === 'string' ? JSON.parse(row.per_item_graded) : row.per_item_graded)
+        : [],
+    };
   }
 
   async saveAttempt(input: {
@@ -56,33 +67,36 @@ export class PostgresExamAttemptRepository implements IExamAttemptRepository {
     return { id: result.rows[0].id, perItemGraded: result.rows[0].per_item_graded };
   }
 
-  async findAttemptById(attemptId: string, userId: string): Promise<{ id: string; exam_id: string; user_id: string; status: string; answers: any[]; started_at: string; per_item_graded: any[] } | null> {
+  async findAttemptById(attemptId: string, userId: string): Promise<ExamAttemptRecord | null> {
     const result = await query(`
       SELECT id, exam_id, user_id, status, answers, started_at, per_item_graded FROM exam_attempts WHERE id = $1 AND user_id = $2
     `, [attemptId, userId]);
     if (result.rows.length === 0) return null;
+    const row = result.rows[0];
     return {
-      id: result.rows[0].id,
-      exam_id: result.rows[0].exam_id,
-      user_id: result.rows[0].user_id,
-      status: result.rows[0].status,
-      answers: result.rows[0].answers ? JSON.parse(result.rows[0].answers) : [],
-      started_at: result.rows[0].started_at,
-      per_item_graded: result.rows[0].per_item_graded ? JSON.parse(result.rows[0].per_item_graded) : [],
+      id: row.id,
+      examId: row.exam_id,
+      userId: row.user_id,
+      status: row.status,
+      answers: row.answers ? (typeof row.answers === 'string' ? JSON.parse(row.answers) : row.answers) : [],
+      startedAt: row.started_at,
+      perItemGraded: row.per_item_graded
+        ? (typeof row.per_item_graded === 'string' ? JSON.parse(row.per_item_graded) : row.per_item_graded)
+        : [],
     };
   }
 
-  async findAttemptsByUser(userId: string, examId?: string): Promise<Array<{ id: string; exam_id: string; user_id: string; status: string; started_at: string }>> {
+  async findAttemptsByUser(userId: string, examId?: string): Promise<ExamAttemptSummary[]> {
     if (examId) {
       const result = await query(`
         SELECT id, exam_id, user_id, status, started_at FROM exam_attempts WHERE user_id = $1 AND exam_id = $2 ORDER BY started_at DESC
       `, [userId, examId]);
       return result.rows.map((row: any) => ({
         id: row.id,
-        exam_id: row.exam_id,
-        user_id: row.user_id,
+        examId: row.exam_id,
+        userId: row.user_id,
         status: row.status,
-        started_at: row.started_at,
+        startedAt: row.started_at,
       }));
     } else {
       const result = await query(`
@@ -90,10 +104,10 @@ export class PostgresExamAttemptRepository implements IExamAttemptRepository {
       `, [userId]);
       return result.rows.map((row: any) => ({
         id: row.id,
-        exam_id: row.exam_id,
-        user_id: row.user_id,
+        examId: row.exam_id,
+        userId: row.user_id,
         status: row.status,
-        started_at: row.started_at,
+        startedAt: row.started_at,
       }));
     }
   }

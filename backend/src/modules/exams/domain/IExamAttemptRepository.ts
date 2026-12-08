@@ -1,5 +1,23 @@
 import { ExamAttempt, ExamAttemptStatus } from './ExamAttempt';
 
+export interface ExamAttemptRecord {
+  id: string;
+  examId: string;
+  userId: string;
+  status: string;
+  answers: any[];
+  startedAt: string;
+  perItemGraded: any[];
+}
+
+export interface ExamAttemptSummary {
+  id: string;
+  examId: string;
+  userId: string;
+  status: string;
+  startedAt: string;
+}
+
 export interface IExamAttemptRepository {
   /** Creates a new exam attempt (status = in_progress). */
   createAttempt(input: {
@@ -8,7 +26,7 @@ export interface IExamAttemptRepository {
     status: 'in_progress' | 'submitted';
     answers: any[];
     startedAt: string;
-  }): Promise<{ id: string; exam_id: string; user_id: string; status: string; answers: any[]; started_at: string; per_item_graded: any[] }>;
+  }): Promise<ExamAttemptRecord>;
 
   /** Saves a submitted attempt with per-item graded results. */
   saveAttempt(input: {
@@ -21,10 +39,10 @@ export interface IExamAttemptRepository {
   }): Promise<{ id: string; perItemGraded: any[] }>;
 
   /** Owner-scoped attempt read. */
-  findAttemptById(attemptId: string, userId: string): Promise<{ id: string; exam_id: string; user_id: string; status: string; answers: any[]; started_at: string; per_item_graded: any[] } | null>;
+  findAttemptById(attemptId: string, userId: string): Promise<ExamAttemptRecord | null>;
 
   /** List attempts for a user, optionally filtered by exam. */
-  findAttemptsByUser(userId: string, examId?: string): Promise<Array<{ id: string; exam_id: string; user_id: string; status: string; started_at: string }>>;
+  findAttemptsByUser(userId: string, examId?: string): Promise<ExamAttemptSummary[]>;
 
   /** Deletes the prior attempt and any later attempts for the same user and exam (used for retake cleanup). */
   deleteAttemptsAfter(attemptId: string, userId: string): Promise<void>;

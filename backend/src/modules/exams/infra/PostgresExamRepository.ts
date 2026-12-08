@@ -277,10 +277,10 @@ export class PostgresExamRepository implements IExamRepository {
     // Delete the prior attempt itself
     await query(`DELETE FROM exam_attempts WHERE id = $1`, [attemptId]);
     // Delete any later attempts for the same user and exam (started after the prior one)
-    if (prior.exam_id) {
+    if (prior.examId) {
       await query(
         `DELETE FROM exam_attempts WHERE exam_id = $1 AND user_id = $2 AND started_at > $3`,
-        [prior.exam_id, userId, prior.started_at]
+        [prior.examId, userId, prior.startedAt]
       );
     }
   }

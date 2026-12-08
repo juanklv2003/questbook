@@ -88,18 +88,18 @@ export class ExamUseCases {
     }
 
     // Grade each item using the grader port (pure heuristic, no model calls)
-    const perItem: Array<{ score: number; feedback: string; nuance: string | null; improvements: string[] }> = [];
+    const perItem: Array<{ ordinal: number; score: number; feedback: string; nuance: string | null; improvements: string[] }> = [];
     for (let i = 0; i < items.length; i += 1) {
       const item = items[i];
       const ans = answers[i];
       if (item.mode === 'written') {
         const writtenInput = { image: {} as ExamImage, reference: item.reference, answer: ans.text };
         const result = await this.grader.gradeWritten(writtenInput);
-        perItem.push({ score: result.score, feedback: result.feedback, nuance: result.nuance, improvements: result.improvements });
+        perItem.push({ ordinal: item.ordinal, score: result.score, feedback: result.feedback, nuance: result.nuance, improvements: result.improvements });
       } else {
         // test mode
         const result = await this.grader.gradeTest(item.correctIndex, ans.selectedIndex);
-        perItem.push({ score: result.score, feedback: result.feedback, nuance: result.nuance, improvements: result.improvements });
+        perItem.push({ ordinal: item.ordinal, score: result.score, feedback: result.feedback, nuance: result.nuance, improvements: result.improvements });
       }
     }
 
@@ -119,7 +119,7 @@ export class ExamUseCases {
     if (!attempt) {
       throw new AppError(404, 'No se encontró el intento o no tienes permiso para verlo.', true, 'ATTempt_NOT_FOUND');
     }
-    const perItem = attempt.per_item_graded || [];
+    const perItem = attempt.perItemGraded || [];
     return { attempt, perItem };
   }
 
