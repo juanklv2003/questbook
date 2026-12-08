@@ -1,7 +1,8 @@
 import * as React from 'react';
-import { isAxiosError } from 'axios';
 import apiClient from '../lib/axios';
+import { getApiErrorMessage } from '../lib/apiErrorMessage';
 import { getExamImageMaxMb, loadUploadLimits } from '../lib/uploadConfig';
+import { useLanguage } from '../i18n/LanguageContext';
 import type {
   Exam,
   ExamAnswerInput,
@@ -10,16 +11,6 @@ import type {
   ExamMode,
   GradedItem,
 } from '../types';
-
-/** Backend error contract: `{ error, code?, hint? }`. */
-function apiErrorMessage(error: unknown, fallback: string): string {
-  if (isAxiosError(error)) {
-    const data = error.response?.data as { error?: string } | undefined;
-    if (data?.error) return data.error;
-  }
-  if (error instanceof Error && error.message) return error.message;
-  return fallback;
-}
 
 export interface CreateExamInput {
   name: string;
@@ -30,6 +21,7 @@ export interface CreateExamInput {
 
 /** Library state for the learner's image exams. */
 export function useExams() {
+  const { t } = useLanguage();
   const [exams, setExams] = React.useState<Exam[]>([]);
   const [isLoading, setIsLoading] = React.useState(true);
   const [error, setError] = React.useState<string | null>(null);
@@ -43,11 +35,11 @@ export function useExams() {
       setExams(data.exams);
       setError(null);
     } catch (requestError) {
-      setError(apiErrorMessage(requestError, 'No se pudieron cargar los exámenes.'));
+      setError(getApiErrorMessage(requestError, t, 'examLoad'));
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [t]);
 
   React.useEffect(() => {
     void refresh();
@@ -83,14 +75,14 @@ export function useExams() {
       setExams((prev) => [data.exam, ...prev]);
       return data.exam;
     } catch (requestError) {
-      const message = apiErrorMessage(requestError, 'No se pudo crear el examen.');
+      const message = getApiErrorMessage(requestError, t, 'examCreate');
       setError(message);
       throw new Error(message, { cause: requestError });
     } finally {
       setIsCreating(false);
       setCreateProgress(0);
     }
-  }, []);
+  }, [t]);
 
   const deleteExam = React.useCallback(async (examId: string) => {
     await apiClient.delete(`/exams/${examId}`);
@@ -113,6 +105,7 @@ type SessionPhase = 'loading' | 'answering' | 'submitting' | 'review';
 
 /** One attempt of one exam: start, submit, review and retake. */
 export function useExamSession(examId: string) {
+  const { t } = useLanguage();
   const [phase, setPhase] = React.useState<SessionPhase>('loading');
   const [items, setItems] = React.useState<ExamItem[]>([]);
   const [attempt, setAttempt] = React.useState<ExamAttempt | null>(null);
@@ -131,9 +124,9 @@ export function useExamSession(examId: string) {
       setResult(null);
       setPhase('answering');
     } catch (requestError) {
-      setError(apiErrorMessage(requestError, 'No se pudo iniciar el intento.'));
+      setError(getApiErrorMessage(requestError, t, 'examSession'));
     }
-  }, [examId]);
+  }, [examId, t]);
 
   React.useEffect(() => {
     void start();
@@ -154,11 +147,11 @@ export function useExamSession(examId: string) {
         setItems(data.items);
         setPhase('review');
       } catch (requestError) {
-        setError(apiErrorMessage(requestError, 'No se pudieron enviar las respuestas.'));
+        setError(getApiErrorMessage(requestError, t, 'examSubmit'));
         setPhase('answering');
       }
     },
-    [attempt, examId]
+    [attempt, examId, t]
   );
 
   const retake = React.useCallback(async () => {
@@ -174,9 +167,9 @@ export function useExamSession(examId: string) {
       setResult(null);
       setPhase('answering');
     } catch (requestError) {
-      setError(apiErrorMessage(requestError, 'No se pudo reintentar el examen.'));
+      setError(getApiErrorMessage(requestError, t, 'examSession'));
     }
-  }, [attempt, examId]);
+  }, [attempt, examId, t]);
 
   return { phase, items, attempt, result, error, submit, retake };
 }

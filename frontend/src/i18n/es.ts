@@ -379,6 +379,11 @@ export const es = {
   "exam.items": "{count} ítems",
   "exam.skipped": "{count} sin imagen",
   "exam.loadError": "No se pudieron cargar los exámenes.",
+  "exam.createError": "No se pudo crear el examen. Intentá de nuevo.",
+  "exam.submitError": "No se pudieron enviar las respuestas. Intentá de nuevo.",
+  "exam.generateFailed":
+    "La IA no pudo generar el examen a partir de las imágenes. Probá con menos archivos o de nuevo en unos minutos.",
+  "exam.timeout": "La generación tardó demasiado. Probá con menos archivos o con un PDF más corto.",
   "exam.starting": "Preparando el intento...",
   "exam.sessionTitle": "Modo examen",
   "exam.attemptError": "No se pudo cargar el intento.",

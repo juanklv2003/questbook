@@ -378,6 +378,11 @@ export const en: { [K in keyof typeof es]: string } = {
   "exam.items": "{count} items",
   "exam.skipped": "{count} without image",
   "exam.loadError": "Could not load your exams.",
+  "exam.createError": "Could not create the exam. Try again.",
+  "exam.submitError": "Could not submit your answers. Try again.",
+  "exam.generateFailed":
+    "The AI could not generate the exam from those images. Try with fewer files or again in a few minutes.",
+  "exam.timeout": "Generation took too long. Try with fewer files or a shorter PDF.",
   "exam.starting": "Preparing the attempt...",
   "exam.sessionTitle": "Exam mode",
   "exam.attemptError": "Could not load the attempt.",

@@ -15,6 +15,11 @@ export type ApiErrorContext =
   | 'deckFlashcards'
   | 'eval'
   | 'deleteDeck'
+  | 'examLoad'
+  | 'examCreate'
+  | 'examSession'
+  | 'examSubmit'
+  | 'examDelete'
   | 'generic';
 
 type ErrorPayload = {
@@ -97,6 +102,16 @@ function fallbackKey(context: ApiErrorContext): TranslationKey {
       return 'eval.generic';
     case 'deleteDeck':
       return 'delete.error';
+    case 'examLoad':
+      return 'exam.loadError';
+    case 'examCreate':
+      return 'exam.createError';
+    case 'examSession':
+      return 'exam.attemptError';
+    case 'examSubmit':
+      return 'exam.submitError';
+    case 'examDelete':
+      return 'exam.deleteError';
     default:
       return 'errors.generic';
   }
@@ -207,6 +222,15 @@ export function getApiErrorMessage(err: unknown, t: Translate, context: ApiError
   }
 
   const { status, code, serverMessage, hint } = readPayload(err);
+
+  // Exam generation failures carry their own messages: a 502 here comes from the
+  // AI, not from the hosting proxy, so "service busy" would be misleading.
+  if (code === 'AI_EXAM_GENERATION_FAILED') {
+    return t('exam.generateFailed');
+  }
+  if (code === 'AI_EXAM_TIMEOUT') {
+    return t('exam.timeout');
+  }
 
   if (code === 'AI_PROVIDER_ERROR' && context === 'deckGenerate' && hint) {
     return `${t('gen.generic')} (${hint})`;
