@@ -9,10 +9,20 @@ const DEFAULT_CLOUDINARY_MAX_BYTES = 10 * 1024 * 1024;
 /** Mínimo de la barra al crear un libro. Un /health viejo con 500k no puede bajarlo. */
 const DEFAULT_DECK_SOURCE_TEXT_CAP = 1_000_000;
 
+/** Defaults mirror the backend clamps in `config/env.ts`. */
+const DEFAULT_EXAM_MAX_ITEMS = 20;
+const DEFAULT_EXAM_IMAGE_MAX_MB = 8;
+const DEFAULT_EXAM_MAX_PDF_PAGES = 25;
+const DEFAULT_EXAM_ANSWER_MAX_CHARS = 2000;
+
 let maxPdfBytes = DEFAULT_MAX_PDF_BYTES;
 let cloudinaryMaxPdfBytes = DEFAULT_CLOUDINARY_MAX_BYTES;
 let deckSourceTextCap = DEFAULT_DECK_SOURCE_TEXT_CAP;
 let directUploadUrl: string | undefined;
+let examMaxItems = DEFAULT_EXAM_MAX_ITEMS;
+let examImageMaxMb = DEFAULT_EXAM_IMAGE_MAX_MB;
+let examMaxPdfPages = DEFAULT_EXAM_MAX_PDF_PAGES;
+let examAnswerMaxChars = DEFAULT_EXAM_ANSWER_MAX_CHARS;
 let loaded = false;
 
 type HealthUpload = {
@@ -29,10 +39,17 @@ type HealthAi = {
   deckGenerationTotalTimeoutMs?: number;
 };
 
+type HealthExams = {
+  maxItems?: number;
+  imageMaxMb?: number;
+  maxPdfPages?: number;
+  answerMaxChars?: number;
+};
+
 export async function loadUploadLimits(): Promise<number> {
   if (loaded) return maxPdfBytes;
   try {
-    const { data } = await apiClient.get<{ upload?: HealthUpload; ai?: HealthAi }>('/health');
+    const { data } = await apiClient.get<{ upload?: HealthUpload; ai?: HealthAi; exams?: HealthExams }>('/health');
     if (typeof data.upload?.maxPdfBytes === 'number' && data.upload.maxPdfBytes > 0) {
       maxPdfBytes = data.upload.maxPdfBytes;
     }
@@ -50,6 +67,18 @@ export async function loadUploadLimits(): Promise<number> {
     }
     if (typeof data.ai?.deckGenerationTotalTimeoutMs === 'number') {
       setDeckGenerationBackendBudgetMs(data.ai.deckGenerationTotalTimeoutMs);
+    }
+    if (typeof data.exams?.maxItems === 'number' && data.exams.maxItems > 0) {
+      examMaxItems = data.exams.maxItems;
+    }
+    if (typeof data.exams?.imageMaxMb === 'number' && data.exams.imageMaxMb > 0) {
+      examImageMaxMb = data.exams.imageMaxMb;
+    }
+    if (typeof data.exams?.maxPdfPages === 'number' && data.exams.maxPdfPages > 0) {
+      examMaxPdfPages = data.exams.maxPdfPages;
+    }
+    if (typeof data.exams?.answerMaxChars === 'number' && data.exams.answerMaxChars > 0) {
+      examAnswerMaxChars = data.exams.answerMaxChars;
     }
   } catch {
     // Keep defaults aligned with backend
@@ -80,6 +109,22 @@ export function formatCloudinaryMaxPdfMb(): number {
 
 export function getDeckSourceTextCap(): number {
   return deckSourceTextCap;
+}
+
+export function getExamMaxItems(): number {
+  return examMaxItems;
+}
+
+export function getExamImageMaxMb(): number {
+  return examImageMaxMb;
+}
+
+export function getExamMaxPdfPages(): number {
+  return examMaxPdfPages;
+}
+
+export function getExamAnswerMaxChars(): number {
+  return examAnswerMaxChars;
 }
 
 export function formatCharCount(n: number): string {

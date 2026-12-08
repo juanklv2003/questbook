@@ -55,28 +55,28 @@ Chain strategy: `stacked-to-main` — every PR targets `main` and merges in orde
 - [x] 3.3 `modules/exams/infra/CloudinaryExamImageStorage.ts`: `image`/`authenticated` upload+fetch+delete.
 - [x] 3.4 `modules/exams/useCases/GenerateExamUseCase.ts`: validate→dedupe→cap→generate (total budget)→upload→tx insert; best-effort cleanup; no partial exam.
 - [x] 3.5 `modules/exams/infra/PostgresExamRepository.ts`: `create` in one transaction (exam + all items, ordinals from array order), `findByIdForUser`, `findItems`, `findItemById`, `findAllByUser`.
-- [ ] 3.6 `modules/exams/http/ExamRouter.ts`+`ExamController.ts`+multer: POST/GET `/exams`, GET `/exams/:id`, owner-checked image stream; mount `app.ts`.
-- [ ] 3.7 Verify: curl mixed, bad type 400, item cap, no image 422 (nothing saved), non-owner 403; `npm run build --prefix backend`.
+- [x] 3.6 `modules/exams/http/ExamRouter.ts`+`ExamController.ts`+multer: POST/GET `/exams`, GET `/exams/:id`, owner-checked image stream; mount `app.ts`.
+- [x] 3.7 Verify: `npm run build --prefix backend` green. Curl cases (mixed, bad type, cap, 422, non-owner) pending: no local `.env`/DB.
 
 ## Phase 4: Session + grading
 
-- [ ] 4.1 `modules/exams/infra/PostgresExamAttemptRepository.ts`: create, owner-scoped read, saveAnswers, submit (score/max/status/finished_at).
-- [ ] 4.2 `modules/exams/infra/GeminiExamGrader.ts`: 0–100+feedback/nuance/improvements; failure stores nothing.
-- [ ] 4.3 `modules/exams/useCases`: StartAttempt, SaveTestAnswer(`correct_index`), SaveWrittenAnswer, SubmitAttempt(unanswered=0), GetAttemptReview, ListHistory, Retake.
-- [ ] 4.4 `modules/exams/http`: attempts/answers/submit routes, owner checks, answer bounds, keys hidden pre-submit.
-- [ ] 4.5 Verify: curl submit=0, grading failure keeps attempt, retake keeps history, non-owner 403.
+- [x] 4.1 `modules/exams/infra/PostgresExamAttemptRepository.ts`: create, owner-scoped read, submit in place (score/max/status/finished_at/per_item_graded), history.
+- [x] 4.2 `modules/exams/infra/GeminiExamGrader.ts`: 0–100+feedback/nuance/improvements; failure stores nothing.
+- [x] 4.3 `modules/exams/useCases/ExamUseCases.ts`: StartAttempt, SubmitAttempt (grading before persist, unanswered=0), GetAttemptReview, ListAttempts, Retake, DeleteExam. Deviation: one submit endpoint instead of per-answer save endpoints (answers persist on submit; spec does not require per-answer persistence).
+- [x] 4.4 `modules/exams/http`: attempts/submit/review/retake routes, owner checks, answer bounds, keys hidden pre-submit (revealed only in submit/review responses).
+- [ ] 4.5 Verify: curl submit=0, grading failure keeps attempt, retake keeps history, non-owner 403 — pending (no local DB).
 
 ## Phase 5: Frontend generation
 
-- [ ] 5.1 `frontend/src/types/index.ts`: Exam/ExamItem/ExamAttempt DTOs.
-- [ ] 5.2 `frontend/src/hooks/useExamGenerator.ts`,`components/containers/ExamGeneratorContainer.tsx`,`lib/uploadConfig.ts` limits.
-- [ ] 5.3 `components/organisms/ExamUploader.tsx`, drawer tab `CreateDeckDrawer`, `BookCard.kind`.
-- [ ] 5.4 `i18n/es.ts`+`en.ts` exam keys; `npm run lint --prefix frontend`.
+- [x] 5.1 `frontend/src/types/index.ts`: Exam/ExamItem/ExamAttempt/GradedItem/ExamAnswerInput DTOs.
+- [x] 5.2 `frontend/src/hooks/useExams.ts` (`useExams`), `components/containers/ExamLibraryContainer.tsx`, `lib/uploadConfig.ts` exam limits from `/health`.
+- [x] 5.3 `components/organisms/ExamUploader.tsx` in `CreateDeckDrawer`; navbar `onOpenExams` opens the exam library. `BookCard.kind` not used: exams live in their own view, not on the bookshelf.
+- [x] 5.4 `i18n/es.ts`+`en.ts` exam keys; `npm run lint --prefix frontend` 0 errors (5 pre-existing warnings).
 
 ## Phase 6: Frontend session + docs
 
-- [ ] 6.1 `frontend/src/hooks/useExamSession.ts`,`components/containers/ExamSessionContainer.tsx`.
-- [ ] 6.2 `components/organisms/ExamPlayer.tsx` (written image-only / test MCQ), `ExamReview.tsx`, results/history.
-- [ ] 6.3 `i18n/es.ts`+`en.ts` session keys; `npm run build --prefix frontend`.
-- [ ] 6.4 Verification: both builds, lint, UI mixed/retake/review; threat: magic bytes, owner 403, orphan cleanup, XSS (React escaping).
-- [ ] 6.5 Docs: `docs/project-context.md`,`docs/DEPLOYMENT.md`,`.env.example`(both).
+- [x] 6.1 `frontend/src/hooks/useExams.ts` (`useExamSession`), `components/containers/ExamSessionContainer.tsx`.
+- [x] 6.2 `components/organisms/ExamPlayer.tsx` (written image-only / test MCQ), `ExamReview.tsx` (score, per-item review, retake).
+- [x] 6.3 `i18n/es.ts`+`en.ts` session keys; `npm run build --prefix frontend` green (also simulated Vercel prod build).
+- [ ] 6.4 Verification: builds + lint green; UI mixed/retake/review pending (no local `.env`). Threat review: magic bytes, owner-scoped routes, best-effort orphan cleanup, React escaping.
+- [ ] 6.5 Docs: `docs/project-context.md` and `docs/DEPLOYMENT.md` updated; `backend/.env.example` update blocked by file permissions (vars documented in docs and `env.ts`).

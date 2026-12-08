@@ -58,6 +58,7 @@ backend/src/
     ├── auth/         # Authentication and user management
     ├── decks/
     ├── flashcards/
+    ├── exams/        # Exámenes a partir de imágenes (generación + intentos)
     └── evaluations/
 ```
 
@@ -86,7 +87,7 @@ frontend/src/
 **Rule**: Presentational components (`atoms`, `molecules`, `organisms`) should NOT contain data-fetching logic or heavy state. They should receive data and callbacks via props. Stateful logic and hook consumption happens in `containers`.
 
 **Library / Dashboard UI (QuestBook):**
-- `organisms/Navbar.tsx` — glassmorphism topbar rendered as a **floating pill**: `sticky top-3`, rounded-2xl, `bg-white/55 backdrop-blur-xl border-white/25` with drop+inset shadow. Logo left; "Perfil / Progreso / Ajustes" links, CTA "+ Nuevo Libro / Subir PDF", avatar and logout right. Labels collapse to icons below `sm`. Links are stubs (`onNavigate` defaults to no-op; no screens exist yet).
+- `organisms/Navbar.tsx` — glassmorphism topbar rendered as a **floating pill**: `sticky top-3`, rounded-2xl, `bg-white/55 backdrop-blur-xl border-white/25` with drop+inset shadow. Logo left; "Perfil / Progreso / Ajustes" links, CTA "+ Nuevo Libro / Subir PDF", avatar and logout right. Labels collapse to icons below `sm`. `Progreso`/`Ajustes` open drawer panels via `onNavigate`; the exam icon opens the image-exam library (`onOpenExams`).
 - Topbar CTA wiring: `App.tsx` bumps `createSignal` (passed to `DeckDashboardContainer`, which already opens `CreateDeckDrawer` when it changes). From a study session the CTA navigates to the library first and defers the increment one frame (`window.setTimeout(..., 0)`) so the freshly-mounted dashboard baseline ref doesn't absorb the signal.
 - `organisms/CreateDeckDrawer.tsx` renders through a **React portal** (`createPortal(..., document.body)`): the modal used to be trapped inside the dashboard's `relative z-10` wrapper (which creates a stacking context), so the sticky navbar (`z-40`) painted over it and the modal appeared "below the top menu". With the portal the drawer escapes that context and covers the viewport, navbar included.
 - Background: fully CSS-generated (NO photos). `MysticForestBackground` renders pure gradients (deep forest green base, moonlit glow top-center, mist band, light shaft and vignette). The `biblioteca.jpg` / `ramas.png` / `alfombra.png` / `hero.png` photo assets were **deleted** from the repo — nothing image-based remains in the UI.
@@ -145,6 +146,12 @@ The system uses PostgreSQL.
 
 *(Note: Schema migrations are handled manually or through an external script not tracked in `.sql` files within the repo currently. Use the Repository pattern `infra` classes as the source of truth for queries).*
 
+### Tables: `exams`, `exam_items`, `exam_attempts` (image exams)
+- `exams`: `id` (UUID PK), `user_id` (FK `users.id` ON DELETE CASCADE), `name` (TEXT), `mode` (`written|test`, immutable after creation), `item_count`, `skipped_count`, `created_at`.
+- `exam_items`: `id` (UUID PK), `exam_id` (FK `exams.id` ON DELETE CASCADE), `ordinal` (INT, `UNIQUE (exam_id, ordinal)`), `image_public_id` + `image_format` (Cloudinary **authenticated** asset, never a public URL), `prompt`/`options`/`correct_index` (NULL for `written`, filled for `test`), `reference` (stored explanation, revealed only in review).
+- `exam_attempts`: `id` (UUID PK), `exam_id` (FK ON DELETE CASCADE), `user_id` (FK ON DELETE CASCADE), `status` (`in_progress|submitted`), `answers` (JSONB), `per_item_graded` (JSONB `[]`), `score`/`max_score`, `started_at`, `finished_at`.
+- Applied via `backend/src/scripts/migrateExams.ts` (`npm run migrate:exams`); `initDb.ts` also creates the three tables. `schemaGuard` requires `exams.mode`, `exam_items.reference`, `exam_attempts.status` and `exam_attempts.per_item_graded`.
+
 ## 5. API Endpoints
 
 The API is served at `/api/v1`.
@@ -169,6 +176,17 @@ The API is served at `/api/v1`.
 - `DELETE /:id`: Deletes a specific deck. Uses DB cascades to remove associated flashcards and removes the source file from Cloudinary (via `ICloudStoragePort`).
 - `GET /:id/session`: Returns the resumable study session `{ session: { userId, deckId, currentIndex, results, flashcardsHash, finished, createdAt, updatedAt } }`. 404 = deck not found OR no session yet. 403 = not the owner.
 - `PATCH /:id/session`: Upserts study progress. Body `{ currentIndex: int>=0, results: {id: bool}, flashcardsHash?: string|null, finished?: bool }` — also accepts the `flashcards_hash` snake_case alias; unknown keys are ignored. Finishing (`finished: true`) preserves the row for review. 403/404 on ownership.- `DELETE /:id/session`: Explicit user action only — deletes the session row (204, idempotent). The ONLY way progress is removed.
+
+### Exams (`/api/v1/exams`)
+- Guard order: every route requires auth; every read is owner-scoped (`404` when the exam/attempt does not exist or belongs to another learner).
+- `POST /`: `multipart/form-data` with `name`, `mode` (`written|test`), `images[]` (jpg/png/webp, magic-byte validated, ≤ `EXAM_IMAGE_MAX_MB`) and/or `pdfs[]` (embedded figures + scanned pages, ≤ `EXAM_MAX_PDF_PAGES` per PDF). Images are deduplicated (SHA-256), capped at `EXAM_MAX_ITEMS` (rejected, never sliced), AI-generated **before** any private upload, then stored in Cloudinary as `authenticated` assets in one transaction. No eligible image → `422` with nothing persisted. Rate limit `examGenerateLimiter` (3/h).
+- `GET /`: owner's exams, newest first. `GET /:examId`: exam + items with `imageUrl`; **no `reference`/`correctIndex` before submission**.
+- `GET /:examId/items/:itemId/image`: owner-checked private image stream (`Cache-Control: private`); the only way to read an exam image.
+- `DELETE /:examId`: deletes the exam (items/attempts cascade) and releases its private assets best-effort.
+- `POST /:examId/attempts`: starts an `in_progress` attempt and returns the items to render. `GET /:examId/attempts`: attempt history.
+- `POST /:examId/attempts/:attemptId/submit`: body `{ answers: [{ selectedIndex, text }] }` in item order. Written answers are graded against the stored reference (bounded by `EXAM_ANSWER_MAX_CHARS`), test answers deterministically against `correct_index`; the attempt is updated **in place** (never duplicated) and the response reveals `reference`/`correctIndex` plus `perItem` grades and the overall `score`/`maxScore` (mean, 0–100). Rate limit `examGradeLimiter` (30/h).
+- `GET /:examId/attempts/:attemptId`: review of a submitted attempt (items with keys, `perItem`, stored `answers`). `POST /:examId/attempts/:attemptId/retake`: new attempt, prior one kept in history.
+- `GET /health` exposes `exams.{maxItems,imageMaxMb,maxPdfPages,answerMaxChars}`; the frontend reads them through `lib/uploadConfig.ts`.
 
 ### Evaluations (`/api/v1/evaluations`)
 - `POST /evaluate`: Evaluates a user's answer against a flashcard. Expects JSON `{ flashcardId, userAnswer }`. Uses Gemini AI to determine correctness, then atomically accumulates the result on the owning deck (`studied_count`+1, `correct_count`+0/1). Returns `{ isCorrect, score, feedback, deckId, deckProgress }`.

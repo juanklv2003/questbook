@@ -36,6 +36,16 @@ const SettingsPanel = React.lazy(() =>
     default: m.SettingsPanel,
   }))
 )
+const ExamLibraryContainer = React.lazy(() =>
+  import('./components/containers/ExamLibraryContainer').then((m) => ({
+    default: m.ExamLibraryContainer,
+  }))
+)
+const ExamSessionContainer = React.lazy(() =>
+  import('./components/containers/ExamSessionContainer').then((m) => ({
+    default: m.ExamSessionContainer,
+  }))
+)
 
 function PanelFallback() {
   const { t } = useLanguage()
@@ -47,6 +57,10 @@ function PanelFallback() {
 function App() {
   const { t } = useLanguage();
   const [activeDeckId, setActiveDeckId] = React.useState<string | null>(null);
+  // Image exams live in their own full view (library + session), separate from
+  // the deck library so neither unmounts the other.
+  const [examView, setExamView] = React.useState(false);
+  const [activeExamId, setActiveExamId] = React.useState<string | null>(null);
   // Bumped by the topbar CTA to open the upload drawer
   // (see DeckDashboardContainer: createSignal).
   const [createSignal, setCreateSignal] = React.useState(0);
@@ -62,7 +76,11 @@ function App() {
   // (only --brand/--brand-dark; buttons use the original primary).
   const { pattern } = useThemeSettings();
   const { studyMode, setStudyMode } = useStudyMode();
-  const goHome = React.useCallback(() => setActiveDeckId(null), []);
+  const goHome = React.useCallback(() => {
+    setActiveDeckId(null);
+    setActiveExamId(null);
+    setExamView(false);
+  }, []);
   // Leaving a study session changed deck progress on the server: back in
   // the library, refresh the book data in case the progress panel opens
   // (no page reload needed). Stable `refetch` + null-transition guard fire
@@ -78,6 +96,8 @@ function App() {
   // absorb the current signal, so the increment is deferred one frame — just
   // enough for the fresh mount baseline ref to fall behind.
   const openCreator = React.useCallback(() => {
+    setActiveExamId(null);
+    setExamView(false);
     if (activeDeckId === null) {
       setCreateSignal((s) => s + 1);
       return;
@@ -85,6 +105,11 @@ function App() {
     setActiveDeckId(null);
     window.setTimeout(() => setCreateSignal((s) => s + 1), 0);
   }, [activeDeckId]);
+  const openExams = React.useCallback(() => {
+    setActiveDeckId(null);
+    setActiveExamId(null);
+    setExamView(true);
+  }, []);
   const openPanel = React.useCallback((route: TopbarRoute) => {
     setPanelRoute((prev) => (prev === route ? null : route));
   }, []);
@@ -154,6 +179,7 @@ function App() {
         onLogout={logout}
         onOpenCreator={openCreator}
         onNavigate={openPanel}
+        onOpenExams={openExams}
       />
 
       <div className="relative z-10 flex min-h-0 flex-1 flex-col">
@@ -162,7 +188,24 @@ function App() {
             study content reachable instead of clipped over a flat bottom. */}
         <main className="flex min-h-0 w-full flex-1 flex-col overflow-x-clip overflow-y-auto px-4 overscroll-y-contain">
           <div className="container mx-auto flex w-full max-w-6xl min-h-0 flex-1 flex-col">
-            {activeDeckId ? (
+            {activeExamId ? (
+              <React.Suspense
+                fallback={
+                  <div className="flex flex-col items-center justify-center min-h-[400px] gap-4">
+                    <p className="text-muted-foreground animate-pulse">{t('exam.starting')}</p>
+                  </div>
+                }
+              >
+                <ExamSessionContainer
+                  examId={activeExamId}
+                  onBack={() => setActiveExamId(null)}
+                />
+              </React.Suspense>
+            ) : examView ? (
+              <React.Suspense fallback={<PanelFallback />}>
+                <ExamLibraryContainer onOpenExam={setActiveExamId} />
+              </React.Suspense>
+            ) : activeDeckId ? (
               <React.Suspense
                 fallback={
                   <div className="flex flex-col items-center justify-center min-h-[400px] gap-4">

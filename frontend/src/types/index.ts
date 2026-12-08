@@ -100,3 +100,51 @@ export interface GenerateDeckResult {
   color?: string;
   pdfSourceNames?: string[];
 }
+
+/** Interaction mode chosen once when an image exam is created. */
+export type ExamMode = 'written' | 'test';
+
+export interface Exam {
+  id: string;
+  name: string;
+  mode: ExamMode;
+  itemCount: number;
+  skippedCount: number;
+  createdAt: string;
+}
+
+/** Answer keys (`reference`, `correctIndex`) only arrive after submission. */
+export interface ExamItem {
+  id: string;
+  ordinal: number;
+  mode: ExamMode;
+  prompt: string | null;
+  options: string[] | null;
+  imageUrl: string;
+  reference?: string | null;
+  correctIndex?: number | null;
+}
+
+export interface ExamAttempt {
+  id: string;
+  examId: string;
+  status: 'in_progress' | 'submitted';
+  score: number | null;
+  maxScore: number | null;
+  startedAt: string;
+  finishedAt: string | null;
+}
+
+export interface GradedItem {
+  ordinal: number;
+  score: number;
+  feedback: string;
+  nuance: string | null;
+  improvements: string[];
+}
+
+export interface ExamAnswerInput {
+  selectedIndex: number | null;
+  text: string | null;
+}
+

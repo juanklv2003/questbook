@@ -1,5 +1,5 @@
 import { Button } from "../atoms/Button"
-import { LogOut, Plus, Settings, TrendingUp, User } from "lucide-react"
+import { GraduationCap, LogOut, Plus, Settings, TrendingUp, User } from "lucide-react"
 import magicBook from "../../assets/libro.png"
 import { useLanguage } from "../../i18n/LanguageContext"
 
@@ -13,6 +13,8 @@ export interface NavbarProps {
   onOpenCreator: () => void;
   /** Navigation handler for the topbar links. No screens exist yet → default no-op. */
   onNavigate?: (route: TopbarRoute) => void;
+  /** Opens the image-exam library (a full view, not a drawer panel). */
+  onOpenExams?: () => void;
 }
 
 /**
@@ -21,7 +23,7 @@ export interface NavbarProps {
  * the primary CTA (new book / upload PDF) and avatar/logout on the right.
  * Labels collapse to icons below `sm`; the CTA keeps a compact short label.
  */
-export function Navbar({ onGoHome, onLogout, onOpenCreator, onNavigate }: NavbarProps) {
+export function Navbar({ onGoHome, onLogout, onOpenCreator, onNavigate, onOpenExams }: NavbarProps) {
   const { t } = useLanguage();
   const navigate = onNavigate ?? (() => {})
 
@@ -57,6 +59,18 @@ export function Navbar({ onGoHome, onLogout, onOpenCreator, onNavigate }: Navbar
 
         {/* Right: links + CTA + avatar + logout */}
         <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon"
+            onClick={onOpenExams}
+            aria-label={t("nav.exams") as string}
+            title={t("nav.exams") as string}
+            className="h-9 w-9 select-none text-muted-foreground hover:bg-accent hover:text-accent-foreground transition-colors"
+          >
+            <GraduationCap className="h-4 w-4" aria-hidden="true" />
+          </Button>
+
           {LINKS.map(({ route, label, icon: Icon }) => (
             <Button
               key={route}
