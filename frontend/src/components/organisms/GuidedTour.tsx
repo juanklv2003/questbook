@@ -352,12 +352,16 @@ export function GuidedTour({ open, onClose }: GuidedTourProps) {
                 <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
                   {t("tour.step", { current: index + 1, total: STEPS.length })}
                 </p>
-                <h2 className="mt-1 text-sm font-semibold tracking-tight">
-                  {t(step.titleKey)}
-                </h2>
-                <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
-                  {t(step.bodyKey)}
-                </p>
+                {index !== 2 && (
+                  <h2 className="mt-1 text-sm font-semibold tracking-tight">
+                    {t(step.titleKey)}
+                  </h2>
+                )}
+                {index !== 2 && (
+                  <p className="mt-1 text-sm leading-relaxed text-muted-foreground">
+                    {t(step.bodyKey)}
+                  </p>
+                )}
               </div>
 
               <div className="mt-4 flex items-center justify-between gap-2">
