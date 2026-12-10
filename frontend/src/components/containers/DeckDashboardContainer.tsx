@@ -93,7 +93,7 @@ export function DeckDashboardContainer({
       {/* Content */}
       {isLoading ? (
         /* Loading skeleton */
-        <Bookshelf>
+        <Bookshelf dataTour="shelf">
           {[1, 2, 3, 4, 5].map(i => (
             <div key={i} className="h-28 sm:h-44 w-full min-w-0 rounded-lg bg-muted/50 animate-pulse" />
           ))}
@@ -117,6 +117,7 @@ export function DeckDashboardContainer({
             shelfOf={(i) => orderedBooks[i]?.shelf ?? 0}
             bookIds={(i) => orderedBooks[i]?.deck.id ?? null}
             onMoveBook={moveDeck}
+            dataTour="shelf"
           >
             {orderedBooks.map(({ deck, shelf, index, size }) => (
               <BookCard
@@ -150,7 +151,7 @@ export function DeckDashboardContainer({
         /* Empty state */
         <div className="relative">
           {/* Empty bookshelf */}
-          <Bookshelf>
+          <Bookshelf dataTour="shelf">
             {/* Decorative empty books */}
             {[
               { h: "h-32", w: "w-8", color: "bg-primary/15", rotate: "rotate-[-2deg]" },

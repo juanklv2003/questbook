@@ -10,6 +10,8 @@ export interface ModeEdgeSwitchProps {
   /** Full accessible name for the button. */
   ariaLabel: string
   onClick: () => void
+  /** Optional tour anchor (`data-tour`) used by the guided tour. */
+  dataTour?: string
 }
 
 /**
@@ -17,7 +19,7 @@ export interface ModeEdgeSwitchProps {
  * Right edge → exams, left edge → books. Animated in/out by the parent
  * AnimatePresence so the mode change reads as a horizontal slide.
  */
-export function ModeEdgeSwitch({ side, label, ariaLabel, onClick }: ModeEdgeSwitchProps) {
+export function ModeEdgeSwitch({ side, label, ariaLabel, onClick, dataTour }: ModeEdgeSwitchProps) {
   const isRight = side === "right"
   const Icon = isRight ? ChevronRight : ChevronLeft
 
@@ -37,6 +39,7 @@ export function ModeEdgeSwitch({ side, label, ariaLabel, onClick }: ModeEdgeSwit
         onClick={onClick}
         aria-label={ariaLabel}
         title={ariaLabel}
+        data-tour={dataTour}
         className={cn(
           "pointer-events-auto group flex flex-col items-center gap-2 border border-border bg-card/95 py-3 pl-1.5 pr-2 shadow-[0_10px_30px_rgba(46,28,14,0.18)] backdrop-blur transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
           isRight ? "rounded-l-2xl border-r-0" : "rounded-r-2xl border-l-0"

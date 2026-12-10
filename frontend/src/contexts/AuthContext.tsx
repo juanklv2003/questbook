@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import apiClient from '../lib/axios';
 import { getApiErrorMessage } from '../lib/apiErrorMessage';
 import { completeOAuthLogin, takePendingOAuthCode } from '../lib/oauthSession';
+import { markTourPending } from '../lib/tour';
 import { useLanguage } from '../i18n/LanguageContext';
 import type {
   User,
@@ -135,6 +136,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setError(null);
       await apiClient.post('/auth/register', credentials);
       await checkAuth();
+      // New account only: App consumes this flag to open the guided tour once.
+      markTourPending();
     } catch (err: unknown) {
       setError(getApiErrorMessage(err, t, 'authRegister'));
       throw err;

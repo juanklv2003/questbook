@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion'
 import { DeckDashboardContainer } from './components/containers/DeckDashboardContainer'
 import { Navbar, type TopbarRoute } from './components/organisms/Navbar'
 import { CreateDeckDrawer } from './components/organisms/CreateDeckDrawer'
+import { GuidedTour } from './components/organisms/GuidedTour'
 import { ModeEdgeSwitch } from './components/molecules/ModeEdgeSwitch'
 import { useDecks } from './hooks/useDecks'
 import type { Deck } from './types'
@@ -16,6 +17,7 @@ import { useThemeSettings } from './hooks/useThemeSettings'
 import { useStudyMode } from './hooks/useStudyMode'
 import type { StudyMode } from './lib/studyMode'
 import { useLanguage } from './i18n/LanguageContext'
+import { consumeTourPending } from './lib/tour'
 import type { ProgressBook } from './components/organisms/ProgressPanel'
 
 const StudySessionContainer = React.lazy(() =>
@@ -36,6 +38,11 @@ const ProgressPanel = React.lazy(() =>
 const SettingsPanel = React.lazy(() =>
   import('./components/organisms/SettingsPanel').then((m) => ({
     default: m.SettingsPanel,
+  }))
+)
+const AboutPanel = React.lazy(() =>
+  import('./components/organisms/AboutPanel').then((m) => ({
+    default: m.AboutPanel,
   }))
 )
 const ExamLibraryContainer = React.lazy(() =>
@@ -88,6 +95,9 @@ function App() {
   // view — library or study session — without unmounting what is underneath.
   // Opening Settings from inside a book no longer kills the session.
   const [panelRoute, setPanelRoute] = React.useState<TopbarRoute | null>(null);
+  // Guided tour: repeatable from the About panel, auto-opened once for a brand
+  // new account (see lib/tour + AuthContext.register).
+  const [tourOpen, setTourOpen] = React.useState(false);
   const { isAuthenticated, isInitializing, logout, user } = useAuth();
   // Global library state (one GET /decks per session, see DeckContext).
   // Single access path: this guard consumes the store via useDecks only.
@@ -147,6 +157,18 @@ function App() {
   const openPanel = React.useCallback((route: TopbarRoute) => {
     setPanelRoute((prev) => (prev === route ? null : route));
   }, []);
+  // Tour runs over the deck library: close the panel, leave any session and
+  // exam view (goHome already resets examView), then open the overlay.
+  const handleStartTour = React.useCallback(() => {
+    setPanelRoute(null);
+    goHome();
+    setTourOpen(true);
+  }, [goHome]);
+  // First-run trigger: the flag is set only by `register`, so this fires once
+  // right after a new account lands in the app.
+  React.useEffect(() => {
+    if (isAuthenticated && consumeTourPending()) setTourOpen(true);
+  }, [isAuthenticated]);
 
   // Solo el chequeo inicial de sesión usa pantalla completa: los loadings de
   // los forms (login/registro/recupero) usan `isLoading` y NO deben desmontar
@@ -300,6 +322,7 @@ function App() {
                 label={t('mode.decks')}
                 ariaLabel={t('mode.toDecks')}
                 onClick={backToDecks}
+                dataTour="mode-decks"
               />
             ) : (
               <ModeEdgeSwitch
@@ -308,6 +331,7 @@ function App() {
                 label={t('mode.exams')}
                 ariaLabel={t('mode.toExams')}
                 onClick={openExams}
+                dataTour="mode-exams"
               />
             )}
           </AnimatePresence>
@@ -320,16 +344,20 @@ function App() {
       <GlobalPanels
         route={panelRoute}
         onClose={() => setPanelRoute(null)}
+        onStartTour={handleStartTour}
         studyMode={studyMode}
         onStudyModeChange={setStudyMode}
       />
+
+      <GuidedTour open={tourOpen} onClose={() => setTourOpen(false)} />
     </div>
   )
 }
 
-const PANEL_META: Record<TopbarRoute, { titleKey: "dash.panelProgressTitle" | "dash.panelSettingsTitle"; descKey: "dash.panelProgressDesc" | "dash.panelSettingsDesc" }> = {
+const PANEL_META: Record<TopbarRoute, { titleKey: "dash.panelProgressTitle" | "dash.panelSettingsTitle" | "dash.panelAboutTitle"; descKey: "dash.panelProgressDesc" | "dash.panelSettingsDesc" | "dash.panelAboutDesc" }> = {
   progress: { titleKey: "dash.panelProgressTitle", descKey: "dash.panelProgressDesc" },
   settings: { titleKey: "dash.panelSettingsTitle", descKey: "dash.panelSettingsDesc" },
+  about: { titleKey: "dash.panelAboutTitle", descKey: "dash.panelAboutDesc" },
 };
 
 /** Legacy payload aliases (title/cardCount) tolerated by the dashboard. */
@@ -342,19 +370,21 @@ const cardCountOf = (d: Deck): number =>
   d.flashcardsCount || (d as DeckLike).cardCount || 0;
 
 /**
- * Global drawer with Progress and Settings. Lives in App (not the dashboard)
- * so it opens from any screen — library or study session — without unmounting
- * what is underneath: opening Settings inside a book no longer drops the
- * session or loses the card in progress.
+ * Global drawer with Progress, Settings and About. Lives in App (not the
+ * dashboard) so it opens from any screen — library or study session — without
+ * unmounting what is underneath: opening Settings inside a book no longer
+ * drops the session or loses the card in progress.
  */
 function GlobalPanels({
   route,
   onClose,
+  onStartTour,
   studyMode,
   onStudyModeChange,
 }: {
   route: TopbarRoute | null;
   onClose: () => void;
+  onStartTour: () => void;
   studyMode: StudyMode;
   onStudyModeChange: (mode: StudyMode) => void;
 }) {
@@ -419,6 +449,11 @@ function GlobalPanels({
             studyMode={studyMode}
             onStudyModeChange={onStudyModeChange}
           />
+        </React.Suspense>
+      )}
+      {route === "about" && (
+        <React.Suspense fallback={<PanelFallback />}>
+          <AboutPanel onStartTour={onStartTour} />
         </React.Suspense>
       )}
     </CreateDeckDrawer>

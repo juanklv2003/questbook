@@ -1,9 +1,9 @@
 import { Button } from "../atoms/Button"
-import { GraduationCap, LogOut, Plus, Settings, TrendingUp, User } from "lucide-react"
+import { GraduationCap, Info, LogOut, Plus, Settings, TrendingUp, User } from "lucide-react"
 import magicBook from "../../assets/libro.png"
 import { useLanguage } from "../../i18n/LanguageContext"
 
-export type TopbarRoute = "progress" | "settings";
+export type TopbarRoute = "progress" | "settings" | "about";
 
 export interface NavbarProps {
   userEmail?: string;
@@ -19,7 +19,7 @@ export interface NavbarProps {
 
 /**
  * QuestBook topbar — solid surface over the page background.
- * Logo (library home) on the left; progress/settings links,
+ * Logo (library home) on the left; progress/settings/about links,
  * the primary CTA (new book / new exam) and logout on the right.
  * Labels collapse to icons below `sm`; the CTA keeps a compact short label.
  */
@@ -30,6 +30,7 @@ export function Navbar({ onGoHome, onLogout, onOpenCreator, onNavigate, examMode
   const LINKS: { route: TopbarRoute; label: string; icon: typeof User }[] = [
     { route: "progress", label: t("nav.progress") as string, icon: TrendingUp },
     { route: "settings", label: t("nav.settings") as string, icon: Settings },
+    { route: "about", label: t("nav.about") as string, icon: Info },
   ]
 
   return (
@@ -68,6 +69,7 @@ export function Navbar({ onGoHome, onLogout, onOpenCreator, onNavigate, examMode
               onClick={() => navigate(route)}
               aria-label={label}
               title={label}
+              data-tour={`nav-${route}`}
               className="h-9 w-9 select-none text-muted-foreground hover:bg-accent hover:text-accent-foreground transition-colors"
             >
               <Icon className="h-4 w-4" aria-hidden="true" />
@@ -78,6 +80,7 @@ export function Navbar({ onGoHome, onLogout, onOpenCreator, onNavigate, examMode
           <Button
             type="button"
             onClick={onOpenCreator}
+            data-tour="create"
             className="h-9 px-3 sm:h-10 sm:px-4 bg-primary text-primary-foreground hover:bg-primary/90 shadow-md"
           >
             {examMode ? (

@@ -20,6 +20,8 @@ export interface BookshelfProps {
    * If omitted, books are not draggable.
    */
   onMoveBook?: (bookId: string, toShelf: number, toIndex: number) => void;
+  /** Optional guided-tour anchor (`data-tour`) on the shelf frame. */
+  dataTour?: string;
 }
 
 interface BookItem {
@@ -42,7 +44,7 @@ interface DropTarget {
  * Drag & drop uses native HTML5 (no extra dependency): small lists, mouse-first,
  * with button fallbacks on each book for keyboard/touch users.
  */
-export function Bookshelf({ children, className, shelves = 3, shelfOf, bookIds, onMoveBook }: BookshelfProps) {
+export function Bookshelf({ children, className, shelves = 3, shelfOf, bookIds, onMoveBook, dataTour }: BookshelfProps) {
   const { t } = useLanguage();
   const childrenArray = Children.toArray(children);
   const dndEnabled = typeof onMoveBook === "function" && typeof bookIds === "function";
@@ -234,7 +236,7 @@ export function Bookshelf({ children, className, shelves = 3, shelfOf, bookIds, 
   };
 
   return (
-    <div className={cn("relative w-full max-w-full min-w-0", className)}>
+    <div className={cn("relative w-full max-w-full min-w-0", className)} data-tour={dataTour}>
       {/* Main wooden frame */}
       <div className="relative max-w-full rounded-lg overflow-hidden shadow-[0_12px_60px_-12px_rgba(60,30,10,0.35)]">
         {/* Top frame - thick wooden bar */}
