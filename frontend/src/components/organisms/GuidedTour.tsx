@@ -32,17 +32,19 @@ const STEPS: TourStep[] = [
     openDrawer: true,
   },
   {
-    // Paso 3: destaca el drawer de creación ya abierto.
-    // El drawer portal usa classes: absolute bottom-4 right-4 top-4
-    selector: '.fixed.bottom-0.left-0.z-50',
-    titleKey: "about.tourTitle",
-    bodyKey: "about.tourBody",
+    selector: '[data-tour="mode-exams"]',
+    titleKey: "tour.examsTitle",
+    bodyKey: "tour.examsBody",
   },
   {
-    // Paso 4: botón "Listo" que cierra el tour.
-    titleKey: "tour.done",
-    bodyKey: "tour.shelfBody",
-    isLast: true,
+    selector: '[data-tour="nav-progress"]',
+    titleKey: "tour.progressTitle",
+    bodyKey: "tour.progressBody",
+  },
+  {
+    selector: '[data-tour="nav-about"]',
+    titleKey: "tour.aboutTitle",
+    bodyKey: "tour.aboutBody",
   },
 ]
 
