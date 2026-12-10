@@ -424,6 +424,10 @@ export const es = {
   "exam.retake": "Reintentar",
   "exam.backToLibrary": "Volver a exámenes",
 
+  "exam.filterAll": "Todas",
+  "exam.filterShapes": "Formas",
+  "exam.filterInclusions": "Inclusiones",
+
   "about.introTitle": "De un PDF a una sesión de estudio",
   "about.introBody": "Subís un PDF, la IA lo convierte en flashcards y vos estudiás desde la estantería. Todo queda guardado en tu cuenta.",
   "about.introBullet1": "Un libro = un mazo de tarjetas",

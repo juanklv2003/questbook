@@ -423,6 +423,10 @@ export const en: { [K in keyof typeof es]: string } = {
   "exam.retake": "Retake",
   "exam.backToLibrary": "Back to exams",
 
+  "exam.filterAll": "All",
+  "exam.filterShapes": "Shapes",
+  "exam.filterInclusions": "Inclusions",
+
   "about.introTitle": "From a PDF to a study session",
   "about.introBody": "You upload a PDF, AI turns it into flashcards, and you study from the shelf. Everything is saved to your account.",
   "about.introBullet1": "One book = one deck of cards",
