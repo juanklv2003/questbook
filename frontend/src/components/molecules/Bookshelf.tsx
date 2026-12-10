@@ -325,7 +325,7 @@ export function Bookshelf({ children, className, shelves = 3, shelfOf, bookIds, 
                             bookIndex % 3 === 1 && "rotate-[0.5deg]",
                             bookIndex % 3 === 2 && "rotate-[-0.5deg]",
                             book.draggable && "cursor-grab active:cursor-grabbing focus-visible:ring-2 focus-visible:ring-ring/40 rounded-sm",
-                            draggedId === book.id && "opacity-40"
+                            draggedId !== null && draggedId === book.id && "opacity-40"
                           )}
                         >
                           {book.child}

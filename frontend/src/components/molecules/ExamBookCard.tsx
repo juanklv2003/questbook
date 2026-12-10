@@ -13,7 +13,7 @@ import type { Exam } from "../../types"
 
 const ACCENT_FALLBACKS: LegacyDeckColor[] = ["primary", "violet", "emerald", "amber", "rose"]
 
-/** Deterministic spine color for exams without a stored accent. */
+/** Deterministic spine color for exams, same palette and hash as deck books. */
 function getAccentForExam(name: string): LegacyDeckColor {
   let hash = 0
   for (let i = 0; i < name.length; i++) {
@@ -300,7 +300,12 @@ export function ExamBookCard({ exam, shelfIndex, shelfCount, onOpen, onDelete }:
             </span>
             <div className="w-4 h-0.5 bg-white/30 rounded-full" />
           </div>
-          <div className="absolute right-0 top-1 bottom-1 w-0.5 bg-white/10" />
+          {/* Page block on the right edge: sells the spine as a solid book. */}
+          <div
+            aria-hidden="true"
+            className="absolute inset-y-0 right-0 w-[3px] bg-gradient-to-l from-[#f7eeda] via-[#e7dcc2] to-[#d6c6a4]"
+          />
+          <div aria-hidden="true" className="absolute inset-y-0 right-[3px] w-px bg-black/25" />
         </div>
       </div>
 
