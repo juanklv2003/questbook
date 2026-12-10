@@ -43,25 +43,6 @@ const STEPS: TourStep[] = [
     bodyKey: "tour.shelfBody",
     isLast: true,
   },
-  {
-    // Paso 9: al abrirse, auto-hace clic en el botón "Crear examen" para abrir el drawer.
-    selector: '[data-tour="create-exam"]',
-    titleKey: "tour.createExamTitle",
-    bodyKey: "tour.createExamBody",
-    openDrawer: true,
-  },
-  {
-    // Paso 10: destaca el drawer de creación de exámenes ya abierto.
-    selector: '.fixed.inset-0.z-50',
-    titleKey: "about.tourTitle",
-    bodyKey: "about.tourBody",
-  },
-  {
-    // Paso 11: botón "Listo" que cierra el drawer y termina el tour.
-    titleKey: "tour.done",
-    bodyKey: "tour.shelfBody",
-    isLast: true,
-  },
 ]
 
 const LAST_INDEX = STEPS.length - 1
