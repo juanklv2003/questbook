@@ -89,7 +89,7 @@ export function DeckDashboardContainer({
   }, [isGenerating]);
 
   return (
-    <div className="w-full flex-1 flex flex-col justify-center animate-in fade-in">
+    <div className="w-full flex-1 flex flex-col justify-center">
       {/* Content */}
       {isLoading ? (
         /* Loading skeleton */

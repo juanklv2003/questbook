@@ -9,21 +9,21 @@ export interface NavbarProps {
   userEmail?: string;
   onGoHome: () => void;
   onLogout: () => void;
-  /** Opens the create-deck drawer (topbar CTA). Wired in App → DeckDashboardContainer. */
+  /** Opens the create drawer (deck or exam, depending on the active mode). */
   onOpenCreator: () => void;
   /** Navigation handler for the topbar links. No screens exist yet → default no-op. */
   onNavigate?: (route: TopbarRoute) => void;
-  /** Opens the image-exam library (a full view, not a drawer panel). */
-  onOpenExams?: () => void;
+  /** True while the exam library is on screen: CTA becomes "New exam". */
+  examMode?: boolean;
 }
 
 /**
  * QuestBook topbar — solid surface over the page background.
- * Logo (library home) on the left; progress link,
- * the primary CTA (new book / upload PDF) and avatar/logout on the right.
+ * Logo (library home) on the left; progress/settings links,
+ * the primary CTA (new book / new exam) and logout on the right.
  * Labels collapse to icons below `sm`; the CTA keeps a compact short label.
  */
-export function Navbar({ onGoHome, onLogout, onOpenCreator, onNavigate, onOpenExams }: NavbarProps) {
+export function Navbar({ onGoHome, onLogout, onOpenCreator, onNavigate, examMode = false }: NavbarProps) {
   const { t } = useLanguage();
   const navigate = onNavigate ?? (() => {})
 
@@ -57,20 +57,8 @@ export function Navbar({ onGoHome, onLogout, onOpenCreator, onNavigate, onOpenEx
           <span className="text-[15px] font-semibold tracking-tight">QuestBook</span>
         </button>
 
-        {/* Right: links + CTA + avatar + logout */}
+        {/* Right: links + CTA + logout */}
         <div className="flex min-w-0 items-center gap-1.5 sm:gap-2">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            onClick={onOpenExams}
-            aria-label={t("nav.exams") as string}
-            title={t("nav.exams") as string}
-            className="h-9 w-9 select-none text-muted-foreground hover:bg-accent hover:text-accent-foreground transition-colors"
-          >
-            <GraduationCap className="h-4 w-4" aria-hidden="true" />
-          </Button>
-
           {LINKS.map(({ route, label, icon: Icon }) => (
             <Button
               key={route}
@@ -86,15 +74,23 @@ export function Navbar({ onGoHome, onLogout, onOpenCreator, onNavigate, onOpenEx
             </Button>
           ))}
 
-          {/* Main CTA — opens the PDF upload drawer */}
+          {/* Main CTA — opens the deck or exam upload drawer for the active mode */}
           <Button
             type="button"
             onClick={onOpenCreator}
             className="h-9 px-3 sm:h-10 sm:px-4 bg-primary text-primary-foreground hover:bg-primary/90 shadow-md"
           >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            <span className="sm:hidden">{t("nav.newShort") as string}</span>
-            <span className="hidden sm:inline">{t("nav.newFull") as string}</span>
+            {examMode ? (
+              <GraduationCap className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <Plus className="h-4 w-4" aria-hidden="true" />
+            )}
+            <span className="sm:hidden">
+              {examMode ? (t("nav.newExamShort") as string) : (t("nav.newShort") as string)}
+            </span>
+            <span className="hidden sm:inline">
+              {examMode ? (t("nav.newExamFull") as string) : (t("nav.newFull") as string)}
+            </span>
           </Button>
 
           <Button

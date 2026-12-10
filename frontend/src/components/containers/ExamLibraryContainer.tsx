@@ -1,24 +1,56 @@
 import * as React from 'react';
-import { ArrowRight, GraduationCap, Plus, Trash2 } from 'lucide-react';
+import { GraduationCap, Plus } from 'lucide-react';
 import { Button } from '../atoms/Button';
 import { CreateDeckDrawer } from '../organisms/CreateDeckDrawer';
 import { ExamUploader, type ExamUploadInput } from '../organisms/ExamUploader';
+import { Bookshelf } from '../molecules/Bookshelf';
+import { ExamBookCard } from '../molecules/ExamBookCard';
 import { useExams } from '../../hooks/useExams';
 import { useLanguage } from '../../i18n/LanguageContext';
+import type { Exam } from '../../types';
+import { SHELF_COUNT } from '../../lib/shelfUtils';
 
 export interface ExamLibraryContainerProps {
   onOpenExam: (examId: string) => void;
+  /** Increment to open the create-exam drawer from outside (e.g. topbar CTA). */
+  createSignal?: number;
 }
 
 /**
- * Exam library: the learner's persisted image exams plus the creation drawer.
+ * Distributes exams across the same three-shelf layout as the deck library,
+ * preserving server order (newest first). Empty shelves are part of the look.
+ */
+function shelfLayout(count: number): { shelves: number; shelfOf: (index: number) => number } {
+  const shelves = SHELF_COUNT;
+  if (count === 0) return { shelves, shelfOf: () => 0 };
+  const perShelf = Math.ceil(count / shelves);
+  return {
+    shelves,
+    shelfOf: (index) => Math.min(shelves - 1, Math.floor(index / perShelf)),
+  };
+}
+
+/**
+ * Exam library: the learner's persisted image exams rendered on the same wooden
+ * bookshelf as their decks, plus the creation drawer.
  * All fetching/state lives in `useExams`; this container only wires props.
  */
-export function ExamLibraryContainer({ onOpenExam }: ExamLibraryContainerProps) {
-  const { t, locale } = useLanguage();
+export function ExamLibraryContainer({ onOpenExam, createSignal = 0 }: ExamLibraryContainerProps) {
+  const { t } = useLanguage();
   const { exams, isLoading, error, isCreating, createProgress, createExam, deleteExam } = useExams();
   const [drawerOpen, setDrawerOpen] = React.useState(false);
   const [actionError, setActionError] = React.useState<string | null>(null);
+  const prevSignal = React.useRef(createSignal);
+
+  // External trigger (topbar CTA) opens the existing drawer.
+  React.useEffect(() => {
+    if (createSignal > prevSignal.current) {
+      setDrawerOpen(true);
+    }
+    prevSignal.current = createSignal;
+  }, [createSignal]);
+
+  const layout = React.useMemo(() => shelfLayout(exams.length), [exams.length]);
 
   const handleCreate = async (input: ExamUploadInput) => {
     setActionError(null);
@@ -27,106 +59,72 @@ export function ExamLibraryContainer({ onOpenExam }: ExamLibraryContainerProps) 
     onOpenExam(exam.id);
   };
 
-  const handleDelete = async (examId: string) => {
+  const handleDelete = async (exam: Exam) => {
     if (!window.confirm(t('exam.deleteConfirm'))) return;
     setActionError(null);
     try {
-      await deleteExam(examId);
+      await deleteExam(exam.id);
     } catch {
       setActionError(t('exam.deleteError'));
     }
   };
 
-  const formatDate = (value: string) => {
-    const date = new Date(value);
-    if (Number.isNaN(date.getTime())) return '';
-    return date.toLocaleDateString(locale === 'es' ? 'es' : 'en', {
-      day: '2-digit',
-      month: 'short',
-      year: 'numeric',
-    });
-  };
-
   return (
-    <section className="flex flex-col gap-6 py-6">
-      <header className="flex flex-wrap items-start justify-between gap-3">
-        <div className="flex items-start gap-3">
-          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-            <GraduationCap className="h-5 w-5" aria-hidden="true" />
-          </span>
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight">{t('exam.title')}</h1>
-            <p className="mt-1 max-w-xl text-sm leading-relaxed text-muted-foreground">
-              {t('exam.subtitle')}
-            </p>
-          </div>
-        </div>
-        <Button type="button" onClick={() => setDrawerOpen(true)}>
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          {t('exam.create')}
-        </Button>
-      </header>
-
+    <div className="w-full flex-1 flex flex-col justify-center py-6">
       {(error || actionError) && (
-        <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
+        <div
+          role="alert"
+          className="mb-4 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive"
+        >
           {actionError ?? error}
-        </p>
+        </div>
       )}
 
       {isLoading ? (
-        <p className="py-10 text-center text-sm text-muted-foreground animate-pulse">
-          {t('app.loading')}
-        </p>
-      ) : exams.length === 0 ? (
-        <div className="flex flex-col items-center gap-3 rounded-2xl border border-dashed py-14 text-center">
-          <GraduationCap className="h-8 w-8 text-muted-foreground" aria-hidden="true" />
-          <p className="max-w-sm text-sm text-muted-foreground">{t('exam.empty')}</p>
-          <Button type="button" variant="outline" onClick={() => setDrawerOpen(true)}>
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            {t('exam.create')}
-          </Button>
-        </div>
-      ) : (
-        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {exams.map((exam) => (
-            <li
-              key={exam.id}
-              className="flex flex-col gap-3 rounded-2xl border bg-card p-4 text-card-foreground shadow-sm"
-            >
-              <div className="flex items-start justify-between gap-2">
-                <h2 className="line-clamp-2 text-base font-semibold leading-snug">{exam.name}</h2>
-                <button
-                  type="button"
-                  onClick={() => void handleDelete(exam.id)}
-                  aria-label={t('exam.delete')}
-                  title={t('exam.delete')}
-                  className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
-                >
-                  <Trash2 className="h-4 w-4" aria-hidden="true" />
-                </button>
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                <span className="rounded-full bg-accent px-2 py-0.5 font-medium text-accent-foreground">
-                  {exam.mode === 'written' ? t('exam.modeWritten') : t('exam.modeTest')}
-                </span>
-                <span>{t('exam.items', { count: exam.itemCount })}</span>
-                {exam.skippedCount > 0 && <span>{t('exam.skipped', { count: exam.skippedCount })}</span>}
-                <span>{formatDate(exam.createdAt)}</span>
-              </div>
-
-              <Button
-                type="button"
-                variant="outline"
-                className="mt-auto justify-between"
-                onClick={() => onOpenExam(exam.id)}
-              >
-                {t('exam.open')}
-                <ArrowRight className="h-4 w-4" aria-hidden="true" />
-              </Button>
-            </li>
+        <Bookshelf>
+          {[1, 2, 3, 4, 5].map((i) => (
+            <div key={i} className="h-28 sm:h-44 w-full min-w-0 rounded-lg bg-muted/50 animate-pulse" />
           ))}
-        </ul>
+        </Bookshelf>
+      ) : exams.length > 0 ? (
+        <Bookshelf shelves={layout.shelves} shelfOf={layout.shelfOf}>
+          {exams.map((exam, index) => (
+            <ExamBookCard
+              key={exam.id}
+              exam={exam}
+              shelfIndex={layout.shelfOf(index)}
+              shelfCount={layout.shelves}
+              onOpen={() => onOpenExam(exam.id)}
+              onDelete={() => void handleDelete(exam)}
+            />
+          ))}
+        </Bookshelf>
+      ) : (
+        <div className="relative">
+          <Bookshelf>
+            {[
+              { h: 'h-32', w: 'w-8', color: 'bg-primary/15', rotate: 'rotate-[-2deg]' },
+              { h: 'h-36', w: 'w-6', color: 'bg-primary/10', rotate: 'rotate-[1deg]' },
+              { h: 'h-28', w: 'w-7', color: 'bg-primary/12', rotate: 'rotate-[-1deg]' },
+            ].map((book, i) => (
+              <div key={i} className="flex justify-center">
+                <div className={`${book.h} ${book.w} ${book.color} ${book.rotate} rounded-sm`} />
+              </div>
+            ))}
+          </Bookshelf>
+
+          <div className="absolute inset-0 flex flex-col items-center justify-center rounded-xl bg-background/80 backdrop-blur-sm">
+            <div className="mb-4 flex h-20 w-20 items-center justify-center rounded-2xl border border-primary/10 bg-primary/5">
+              <GraduationCap className="h-10 w-10 text-primary/40" aria-hidden="true" />
+            </div>
+            <h3 className="mb-2 text-xl font-medium">{t('exam.emptyTitle')}</h3>
+            <p className="mb-6 max-w-sm px-4 text-center text-muted-foreground">{t('exam.empty')}</p>
+            <Button type="button" onClick={() => setDrawerOpen(true)}>
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              {t('exam.create')}
+            </Button>
+          </div>
+        </div>
       )}
 
       <CreateDeckDrawer
@@ -143,6 +141,6 @@ export function ExamLibraryContainer({ onOpenExam }: ExamLibraryContainerProps) 
           error={error}
         />
       </CreateDeckDrawer>
-    </section>
+    </div>
   );
 }

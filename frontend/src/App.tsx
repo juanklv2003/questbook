@@ -1,7 +1,9 @@
 import * as React from 'react'
+import { AnimatePresence, motion } from 'framer-motion'
 import { DeckDashboardContainer } from './components/containers/DeckDashboardContainer'
 import { Navbar, type TopbarRoute } from './components/organisms/Navbar'
 import { CreateDeckDrawer } from './components/organisms/CreateDeckDrawer'
+import { ModeEdgeSwitch } from './components/molecules/ModeEdgeSwitch'
 import { useDecks } from './hooks/useDecks'
 import type { Deck } from './types'
 import magicBook from './assets/libro.png'
@@ -54,6 +56,23 @@ function PanelFallback() {
   )
 }
 
+// Library screens sit on a horizontal track: decks on the left, exams on the
+// right. Entering/leaving always slides along that track, so the mode switch
+// reads as one continuous movement instead of a cross-fade.
+const LIBRARY_TRANSITION = { duration: 0.26, ease: [0.22, 1, 0.36, 1] as const }
+const libraryVariants = {
+  decks: {
+    initial: { opacity: 0, x: -56 },
+    animate: { opacity: 1, x: 0 },
+    exit: { opacity: 0, x: -56 },
+  },
+  exams: {
+    initial: { opacity: 0, x: 56 },
+    animate: { opacity: 1, x: 0 },
+    exit: { opacity: 0, x: 56 },
+  },
+}
+
 function App() {
   const { t } = useLanguage();
   const [activeDeckId, setActiveDeckId] = React.useState<string | null>(null);
@@ -64,6 +83,7 @@ function App() {
   // Bumped by the topbar CTA to open the upload drawer
   // (see DeckDashboardContainer: createSignal).
   const [createSignal, setCreateSignal] = React.useState(0);
+  const [examCreateSignal, setExamCreateSignal] = React.useState(0);
   // Global panel (Progress/Settings): renders as a drawer over the current
   // view — library or study session — without unmounting what is underneath.
   // Opening Settings from inside a book no longer kills the session.
@@ -96,6 +116,16 @@ function App() {
   // absorb the current signal, so the increment is deferred one frame — just
   // enough for the fresh mount baseline ref to fall behind.
   const openCreator = React.useCallback(() => {
+    // Exam mode: the topbar CTA creates an exam and opens the exam drawer.
+    if (examView) {
+      if (activeExamId === null) {
+        setExamCreateSignal((s) => s + 1);
+        return;
+      }
+      setActiveExamId(null);
+      window.setTimeout(() => setExamCreateSignal((s) => s + 1), 0);
+      return;
+    }
     setActiveExamId(null);
     setExamView(false);
     if (activeDeckId === null) {
@@ -104,11 +134,15 @@ function App() {
     }
     setActiveDeckId(null);
     window.setTimeout(() => setCreateSignal((s) => s + 1), 0);
-  }, [activeDeckId]);
+  }, [activeDeckId, activeExamId, examView]);
   const openExams = React.useCallback(() => {
     setActiveDeckId(null);
     setActiveExamId(null);
     setExamView(true);
+  }, []);
+  const backToDecks = React.useCallback(() => {
+    setActiveExamId(null);
+    setExamView(false);
   }, []);
   const openPanel = React.useCallback((route: TopbarRoute) => {
     setPanelRoute((prev) => (prev === route ? null : route));
@@ -179,7 +213,7 @@ function App() {
         onLogout={logout}
         onOpenCreator={openCreator}
         onNavigate={openPanel}
-        onOpenExams={openExams}
+        examMode={examView}
       />
 
       <div className="relative z-10 flex min-h-0 flex-1 flex-col">
@@ -201,10 +235,6 @@ function App() {
                   onBack={() => setActiveExamId(null)}
                 />
               </React.Suspense>
-            ) : examView ? (
-              <React.Suspense fallback={<PanelFallback />}>
-                <ExamLibraryContainer onOpenExam={setActiveExamId} />
-              </React.Suspense>
             ) : activeDeckId ? (
               <React.Suspense
                 fallback={
@@ -221,13 +251,67 @@ function App() {
                 />
               </React.Suspense>
             ) : (
-              <DeckDashboardContainer
-                onSelectDeck={setActiveDeckId}
-                createSignal={createSignal}
-              />
+              <AnimatePresence mode="wait" initial={false}>
+                {examView ? (
+                  <motion.div
+                    key="exams"
+                    variants={libraryVariants.exams}
+                    initial="initial"
+                    animate="animate"
+                    exit="exit"
+                    transition={LIBRARY_TRANSITION}
+                    className="flex min-h-0 w-full flex-1 flex-col"
+                  >
+                    <React.Suspense fallback={<PanelFallback />}>
+                      <ExamLibraryContainer
+                        onOpenExam={setActiveExamId}
+                        createSignal={examCreateSignal}
+                      />
+                    </React.Suspense>
+                  </motion.div>
+                ) : (
+                  <motion.div
+                    key="decks"
+                    variants={libraryVariants.decks}
+                    initial="initial"
+                    animate="animate"
+                    exit="exit"
+                    transition={LIBRARY_TRANSITION}
+                    className="flex min-h-0 w-full flex-1 flex-col"
+                  >
+                    <DeckDashboardContainer
+                      onSelectDeck={setActiveDeckId}
+                      createSignal={createSignal}
+                    />
+                  </motion.div>
+                )}
+              </AnimatePresence>
             )}
           </div>
         </main>
+
+        {/* Edge tabs: right → exams, left → books. Hidden inside a session. */}
+        {activeExamId === null && activeDeckId === null && (
+          <AnimatePresence mode="wait" initial={false}>
+            {examView ? (
+              <ModeEdgeSwitch
+                key="to-decks"
+                side="left"
+                label={t('mode.decks')}
+                ariaLabel={t('mode.toDecks')}
+                onClick={backToDecks}
+              />
+            ) : (
+              <ModeEdgeSwitch
+                key="to-exams"
+                side="right"
+                label={t('mode.exams')}
+                ariaLabel={t('mode.toExams')}
+                onClick={openExams}
+              />
+            )}
+          </AnimatePresence>
+        )}
       </div>
 
       {/* App-level Progress/Settings panels: opening them from a study
