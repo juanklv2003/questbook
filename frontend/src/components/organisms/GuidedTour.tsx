@@ -12,9 +12,11 @@ export interface GuidedTourProps {
 }
 
 interface TourStep {
-  selector: string
+  selector?: string
   titleKey: TranslationKey
   bodyKey: TranslationKey
+  openDrawer?: boolean
+  isLast?: boolean
 }
 
 const STEPS: TourStep[] = [
@@ -27,21 +29,38 @@ const STEPS: TourStep[] = [
     selector: '[data-tour="create"]',
     titleKey: "tour.createTitle",
     bodyKey: "tour.createBody",
+    openDrawer: true,
   },
   {
-    selector: '[data-tour="mode-exams"]',
-    titleKey: "tour.examsTitle",
-    bodyKey: "tour.examsBody",
+    // Paso 7: destaca el drawer de creación de libro ya abierto.
+    selector: '.fixed.inset-0.z-50',
+    titleKey: "about.tourTitle",
+    bodyKey: "about.tourBody",
   },
   {
-    selector: '[data-tour="nav-progress"]',
-    titleKey: "tour.progressTitle",
-    bodyKey: "tour.progressBody",
+    // Paso 8: botón "Listo" que cierra el drawer y termina el tour.
+    titleKey: "tour.done",
+    bodyKey: "tour.shelfBody",
+    isLast: true,
   },
   {
-    selector: '[data-tour="nav-about"]',
-    titleKey: "tour.aboutTitle",
-    bodyKey: "tour.aboutBody",
+    // Paso 9: al abrirse, auto-hace clic en el botón "Crear examen" para abrir el drawer.
+    selector: '[data-tour="create-exam"]',
+    titleKey: "tour.createExamTitle",
+    bodyKey: "tour.createExamBody",
+    openDrawer: true,
+  },
+  {
+    // Paso 10: destaca el drawer de creación de exámenes ya abierto.
+    selector: '.fixed.inset-0.z-50',
+    titleKey: "about.tourTitle",
+    bodyKey: "about.tourBody",
+  },
+  {
+    // Paso 11: botón "Listo" que cierra el drawer y termina el tour.
+    titleKey: "tour.done",
+    bodyKey: "tour.shelfBody",
+    isLast: true,
   },
 ]
 
@@ -118,7 +137,8 @@ export function GuidedTour({ open, onClose }: GuidedTourProps) {
     if (!open) return
     let frame = 0
     const tick = () => {
-      const el = document.querySelector<HTMLElement>(STEPS[index].selector)
+      const selector = STEPS[index].selector
+      const el = selector ? document.querySelector<HTMLElement>(selector) : null
       const box = el ? el.getBoundingClientRect() : null
       const next: Rect | null = box
         ? { top: box.top, left: box.left, width: box.width, height: box.height }
@@ -140,8 +160,8 @@ export function GuidedTour({ open, onClose }: GuidedTourProps) {
   // Bring the next anchor into view before the spotlight follows it.
   React.useEffect(() => {
     if (!open) return
-    const el = document.querySelector<HTMLElement>(STEPS[index].selector)
-    el?.scrollIntoView({ block: "center", behavior: "smooth" })
+    const selector = STEPS[index].selector
+    selector && document.querySelector<HTMLElement>(selector)?.scrollIntoView({ block: "center", behavior: "smooth" })
   }, [open, index])
 
   React.useEffect(() => {
@@ -188,6 +208,27 @@ export function GuidedTour({ open, onClose }: GuidedTourProps) {
     window.addEventListener("keydown", onKeyDown)
     return () => window.removeEventListener("keydown", onKeyDown)
   }, [open, onClose, goNext, goPrev])
+
+  // Auto-open drawer: si el paso actual tiene openDrawer=true, hacer clic
+  // después de montar el spotlight para abrir el drawer/create panel,
+  // y avanzar al siguiente paso automáticamente.
+  React.useEffect(() => {
+    if (!open) return
+    const currentStep = STEPS[index]
+    if (currentStep.openDrawer && currentStep.selector) {
+      const btn = document.querySelector<HTMLElement>(currentStep.selector)
+      if (btn) {
+        const timer = window.setTimeout(() => {
+          btn.click()
+          window.clearTimeout(timer)
+        }, 300)
+        // Después de abrir el drawer, avanzar al siguiente paso.
+        if (index < LAST_INDEX) setIndex(index + 1)
+        else onClose()
+        return () => window.clearTimeout(timer)
+      }
+    }
+  }, [open, index, LAST_INDEX, setIndex, onClose])
 
   const placement = React.useMemo<Placement>(() => {
     const vw = viewport.width

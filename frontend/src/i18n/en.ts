@@ -460,4 +460,7 @@ export const en: { [K in keyof typeof es]: string } = {
   "tour.progressBody": "See how much you studied per deck and your average progress.",
   "tour.aboutTitle": "About",
   "tour.aboutBody": "This panel explains the whole app, and lets you replay this tour whenever you want.",
+
+  "tour.createExamTitle": "Create exam",
+  "tour.createExamBody": "Upload images or PDFs to generate a practice exam with shape and inclusion questions.",
 };

@@ -461,4 +461,7 @@ export const es = {
   "tour.progressBody": "Acá ves cuánto estudiaste de cada mazo y tu avance promedio.",
   "tour.aboutTitle": "Acerca de",
   "tour.aboutBody": "En este panel está la explicación completa de la app, y podés repetir este tutorial cuando quieras.",
+
+  "tour.createExamTitle": "Crear examen",
+  "tour.createExamBody": "Subí imágenes o PDFs para generar un examen de práctica con preguntas de forma e inclusión.",
 } as const;
