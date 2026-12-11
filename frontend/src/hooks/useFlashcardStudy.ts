@@ -142,9 +142,10 @@ export function useFlashcardStudy(
   studyMode: StudyMode = 'ai'
 ) {
   const deckId = typeof deckIdOrTarjetas === 'string' ? deckIdOrTarjetas : '';
-  const tarjetas: Flashcard[] = typeof deckIdOrTarjetas === 'string'
-    ? (maybeTarjetas ?? [])
-    : deckIdOrTarjetas;
+  const tarjetas: Flashcard[] = useMemo(
+    () => (typeof deckIdOrTarjetas === 'string' ? (maybeTarjetas ?? []) : deckIdOrTarjetas),
+    [deckIdOrTarjetas, maybeTarjetas]
+  );
 
   const [respuestaUsuario, setRespuestaUsuario] = useState('');
   const [feedbackIA, setFeedbackIA] = useState<EvaluationResult | null>(null);
