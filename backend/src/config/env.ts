@@ -232,10 +232,10 @@ export const env = {
   EXAM_ANSWER_MAX_CHARS: clampInt(_env.data.EXAM_ANSWER_MAX_CHARS, 2000, 100, 10_000),
   /** Timeout (ms) per vision/grading LLM call (default 120_000). */
   AI_EXAM_TIMEOUT_MS: clampInt(_env.data.AI_EXAM_TIMEOUT_MS, 120_000, 15_000, 300_000),
-  /** Total wall-clock budget (ms) for one exam generation (default 300_000). */
+  /** Total wall-clock budget (ms) for one exam generation (default 600_000). */
   AI_EXAM_TOTAL_TIMEOUT_MS: clampInt(
     _env.data.AI_EXAM_TOTAL_TIMEOUT_MS,
-    300_000,
+    600_000,
     60_000,
     600_000
   ),

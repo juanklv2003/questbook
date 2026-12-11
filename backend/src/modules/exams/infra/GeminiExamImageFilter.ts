@@ -8,11 +8,11 @@ import { QuotaExceededError } from '../../../core/errors/QuotaExceededError';
 import type { ExamImage } from '../domain/ExamImage';
 import type { FilterExamImagesResult, IExamImageFilterPort } from '../domain/IExamImageFilterPort';
 
-/** One vision call classifies at most four images. */
-const IMAGES_PER_CALL = 4;
+/** One vision call classifies at most eight images (half the sequential calls). */
+const IMAGES_PER_CALL = 8;
 
-/** Four labels plus the JSON envelope fit far below this. */
-const MAX_OUTPUT_TOKENS = 256;
+/** Eight labels plus the JSON envelope fit far below this. */
+const MAX_OUTPUT_TOKENS = 512;
 
 const filterResponseSchema = z.strictObject({
   classifications: z.array(z.enum(['photo', 'text'])),
@@ -45,7 +45,7 @@ function buildPrompt(count: number): string {
 /**
  * Gemini vision adapter for the photo-only gate.
  *
- * Sends images in batches of four and requires exactly one classification per
+ * Sends images in batches of eight and requires exactly one classification per
  * image. A missing, extra or invalid label fails the whole exam: unlike the
  * generator, this gate must never silently drop or invent an image.
  */

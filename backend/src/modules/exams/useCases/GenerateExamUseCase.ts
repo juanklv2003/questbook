@@ -27,6 +27,8 @@ interface PreparedExam {
   generated: GeneratedExamItem[];
   /** Images rejected because their content was text, not a photo. */
   rejected: number;
+  filterMs: number;
+  generateMs: number;
 }
 
 function generationFailed(detail?: string): AppError {
@@ -131,7 +133,8 @@ export class GenerateExamUseCase {
     }
 
     // AI first: no wasted private uploads and no orphan assets when it fails.
-    const { photos, generated, rejected } = await this.prepareWithinBudget(deduped, input.mode);
+    const { photos, generated, rejected, filterMs, generateMs } =
+      await this.prepareWithinBudget(deduped, input.mode);
 
     // Defensive: the generator contract is exactly one item per photo.
     if (generated.length !== photos.length) {
@@ -163,7 +166,7 @@ export class GenerateExamUseCase {
       });
 
       console.log(
-        `[exam-generate] user=${input.userId} mode=${input.mode} items=${items.length} skipped=${skippedCount} deduped=${duplicates} textRejected=${rejected}`
+        `[exam-generate] user=${input.userId} mode=${input.mode} items=${items.length} skipped=${skippedCount} deduped=${duplicates} textRejected=${rejected} filterMs=${filterMs} generateMs=${generateMs}`
       );
 
       return exam;
@@ -208,11 +211,20 @@ export class GenerateExamUseCase {
 
   /** Filters out text images before any question is generated or image uploaded. */
   private async prepare(images: ExamImage[], mode: ExamMode): Promise<PreparedExam> {
+    const filterStartedAt = Date.now();
     const { photos, rejected } = await this.imageFilter.filterPhotos(images);
+    const filterMs = Date.now() - filterStartedAt;
     if (photos.length === 0) throw noPhotos();
 
+    const generateStartedAt = Date.now();
     const generated = await this.generator.generateItems(photos, mode);
-    return { photos, generated, rejected };
+    return {
+      photos,
+      generated,
+      rejected,
+      filterMs,
+      generateMs: Date.now() - generateStartedAt,
+    };
   }
 
   /** Best-effort compensation: log failures so the original error is never masked. */

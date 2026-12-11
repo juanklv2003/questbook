@@ -10,12 +10,12 @@ export type ExamDirectUploadTokenResponse = {
 /**
  * Vercel aborts a proxied request (`rewrites` to an external host) after 120s
  * with its own error, and an exam is built from a PDF in one long request:
- * PDF extraction (240s cap), AI generation (300s budget) and the private
+ * PDF extraction (240s cap), AI generation (600s budget) and the private
  * uploads. Posting straight to Render has no such cap, so the client waits for
  * the backend to answer instead of the proxy cutting it off.
  */
 const EXTRACT_TIMEOUT_MS = 240_000;
-const AI_BUDGET_MS = 300_000;
+const AI_BUDGET_MS = 600_000;
 const UPLOAD_SLACK_MS = 120_000;
 
 /** Client timeout for the direct upload: every backend stage plus transfer slack. */
