@@ -37,9 +37,9 @@ export function FormasInclusionesExam({
     setIndex(0)
   }, [items])
 
-  // Use the last item's imageUrl to render; if items is empty, render nothing.
-  const lastItem = items[items.length - 1]
-  if (!lastItem) return null
+  // Render the image for the current question, not the last item's image.
+  const item = items[index] ?? items[0]
+  if (!item) return null
 
   const answerKey = `item-${index}`
   const answer = answers[answerKey] ?? ""
@@ -76,14 +76,14 @@ export function FormasInclusionesExam({
 
       <figure className="overflow-hidden rounded-2xl border bg-card">
         <img
-          src={lastItem.imageUrl}
+          src={item.imageUrl}
           alt={t("exam.imageAlt", { current: index + 1 })}
           className="max-h-[46vh] w-full object-contain"
           loading="lazy"
         />
       </figure>
 
-      {lastItem.mode === "written" ? (
+      {item.mode === "written" ? (
         <label className="flex flex-col gap-1.5">
           <span className="text-sm font-medium">
             {t("exam.writtenInstruction")}
@@ -105,10 +105,10 @@ export function FormasInclusionesExam({
         </label>
       ) : (
         <div className="flex flex-col gap-3">
-          {lastItem.prompt && <p className="text-sm font-medium leading-relaxed">{lastItem.prompt}</p>}
-          {lastItem.options && lastItem.options.length > 0 ? (
+          {item.prompt && <p className="text-sm font-medium leading-relaxed">{item.prompt}</p>}
+          {item.options && item.options.length > 0 ? (
             <div className="flex flex-col gap-2" role="radiogroup">
-              {(lastItem.options ?? []).map((option, optionIndex) => {
+              {(item.options ?? []).map((option, optionIndex) => {
                 const selected = answers[answerKey] === String.fromCharCode(65 + optionIndex)
                 return (
                   <button

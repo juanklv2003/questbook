@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Create an "image exam" library item from PDF-embedded figures, scanned or text-less PDF pages rendered as images, and standalone image uploads. Each selected image becomes an exam item with a generation-time answer key, persisted atomically and owned by its creator.
+Create an "image exam" library item from PDF-embedded figures and standalone image uploads. Only real photos, figures, diagrams and charts are used: text is never rendered as an image, and images whose content is text are rejected. Each selected image becomes an exam item with a generation-time answer key, persisted atomically and owned by its creator.
 
 ## Requirements
 
@@ -25,27 +25,45 @@ The system MUST accept PDF-only, images-only, or mixed sources in one exam. The 
 
 ### Requirement: Image Extraction and Selection
 
-The system MUST extract embedded PDF figures, render scanned or text-less PDF pages as images, and accept standalone jpg/png/webp images. It MUST skip any input yielding no eligible image and report the skipped count.
+The system MUST extract embedded PDF figures and accept standalone jpg/png/webp images. It MUST NOT rasterize whole PDF pages, even when their text layer is missing. It MUST skip any input yielding no eligible figure and report the skipped count.
 
-#### Scenario: Scanned page used
+#### Scenario: Embedded figure used
 
-- GIVEN a PDF page with only a scanned image and no extractable text
+- GIVEN a PDF page with an embedded photo, figure or diagram
 - WHEN the exam is generated
-- THEN that page is rendered and used as an item source
+- THEN that embedded image is used as an item source
+- AND the page itself is not rendered
 
 #### Scenario: Skipped pages reported
 
-- GIVEN a PDF where some pages yield no eligible image
+- GIVEN a PDF where some pages have no embedded figure
 - WHEN generation succeeds with at least one image
-- THEN the result reports the skipped count
+- THEN those pages are counted as skipped and the result reports the skipped count
 
-### Requirement: No Eligible Image Fails Cleanly
+### Requirement: Text Images Are Rejected
 
-If no eligible image is found, creation MUST fail with a clear error and MUST NOT persist a partial exam.
+The system MUST classify every candidate image with the vision model before generating questions or uploading images, and MUST reject images whose content is text (scanned paragraphs, screenshots, lists, typeset formulas, text tables). A caption or a few labels inside a real figure MUST NOT make it text. The classification MUST preserve the original order of the surviving images, and a missing, extra or invalid label MUST fail creation instead of dropping or inventing an item.
 
-#### Scenario: No eligible image
+#### Scenario: Text image rejected
 
-- GIVEN sources with no eligible image
+- GIVEN a source image containing a scanned paragraph of text
+- WHEN the exam is generated
+- THEN that image is rejected before question generation and before any upload
+- AND the rejected image is included in the reported skipped count
+
+#### Scenario: Figure with a caption kept
+
+- GIVEN a real diagram that contains a short caption
+- WHEN the exam is generated
+- THEN it is kept as an item source
+
+### Requirement: No Eligible Photo Fails Cleanly
+
+If no photo survives the filter, creation MUST fail with a clear error and MUST NOT persist a partial exam.
+
+#### Scenario: No eligible photo
+
+- GIVEN sources whose candidate images are all classified as text, or whose PDF pages have no embedded figure
 - WHEN the learner submits creation
 - THEN creation fails with a clear error
 - AND nothing is persisted

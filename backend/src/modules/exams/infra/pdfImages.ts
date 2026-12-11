@@ -5,9 +5,9 @@ import type { ExtractPdfImagesResult } from '../domain/IPdfImageExtractorPort';
 import { detectExamImageFormat, type ExamImageFormat } from './magicBytes';
 
 /*
- * `pdf-parse` already extracts embedded images and rasterizes pages on top of
- * pdfjs, so this module only decides eligibility: a real figure, or a page with
- * no extractable text (a scan).
+ * `pdf-parse` extracts embedded images from the PDF; this module only decides
+ * eligibility. Whole pages are never rasterized: a page of text is not an image
+ * source, even when its text layer is missing (a scan of text is still text).
  */
 
 /** Embedded images below this edge are decoration (bullets, icons, logos). */
@@ -15,14 +15,6 @@ const IMAGE_THRESHOLD_PX = 160;
 
 /** Hard safety cap on returned images; the use case applies `EXAM_MAX_ITEMS`. */
 const MAX_IMAGES = 100;
-
-/**
- * Below this many non-whitespace characters a page is a scan and gets rendered;
- * a page with real text is skipped instead (its text is not an image source).
- */
-const TEXT_LESS_MAX_CHARS = 40;
-
-const RENDER_SCALE = 2;
 
 const MIME_BY_FORMAT: Record<ExamImageFormat, string> = {
   jpg: 'image/jpeg',
@@ -33,7 +25,7 @@ const MIME_BY_FORMAT: Record<ExamImageFormat, string> = {
 function imagesFailed(detail?: string): AppError {
   return new AppError(
     422,
-    'No se pudieron extraer imágenes del PDF. Verificá que el archivo no esté dañado o tenga páginas escaneadas legibles.',
+    'No se pudieron extraer imágenes del PDF. Verificá que el archivo no esté dañado o tenga imágenes incrustadas.',
     true,
     'EXAM_PDF_IMAGES_FAILED',
     detail
@@ -54,38 +46,14 @@ function toExamImage(bytes: Uint8Array): ExamImage | null {
   return { data, mimeType: MIME_BY_FORMAT[format] };
 }
 
-function nonWhitespaceLength(text: string): number {
-  return text.replace(/\s+/g, '').length;
-}
-
-/**
- * Renders a page only when it has no extractable text (scan). Text pages return
- * `null` so they count as skipped instead of becoming an item source.
- */
-async function renderTextLessPage(parser: PDFParse, pageNumber: number): Promise<ExamImage | null> {
-  const text = await parser.getText({ partial: [pageNumber] });
-  const pageText = text.pages[0]?.text ?? text.text ?? '';
-  if (nonWhitespaceLength(pageText) >= TEXT_LESS_MAX_CHARS) return null;
-
-  const rendered = await parser.getScreenshot({
-    partial: [pageNumber],
-    scale: RENDER_SCALE,
-    imageDataUrl: false,
-    imageBuffer: true,
-  });
-  const shot = rendered.pages[0];
-  if (!shot || shot.data.length === 0) return null;
-  return toExamImage(shot.data);
-}
-
 /**
  * Extracts exam image candidates from a PDF.
  *
  * Pages `1..min(numPages, maxPages)` are eligible; the rest count as skipped.
- * Per page, embedded figures win; a page without figures is rasterized only when
- * it is text-less. `images` keeps page order and, inside a page, the order
- * reported by `getImage`. An empty `images` is a valid result: the use case owns
- * the "no eligible image" error.
+ * Only embedded figures are candidates: a page with no extractable figure is
+ * counted as skipped, never rendered. `images` keeps page order and, inside a
+ * page, the order reported by `getImage`. An empty `images` is a valid result:
+ * the use case owns the "no eligible image" error.
  */
 export async function extractPdfImages(
   bytes: Uint8Array,
@@ -127,15 +95,9 @@ export async function extractPdfImages(
       const pageImages = imagesByPage.get(pageNumber);
       if (pageImages) {
         images.push(...pageImages);
-        continue;
+      } else {
+        skipped += 1;
       }
-
-      const rendered = await renderTextLessPage(parser, pageNumber);
-      if (rendered) {
-        images.push(rendered);
-        continue;
-      }
-      skipped += 1;
     }
 
     return { images: images.slice(0, MAX_IMAGES), skipped };

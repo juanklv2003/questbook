@@ -6,6 +6,7 @@ import { ExamImage } from '../domain/ExamImage';
 import { GeneratedExamItem } from '../domain/ExamItem';
 import { CreateExamItemInput, IExamRepository } from '../domain/IExamRepository';
 import { IExamGeneratorPort } from '../domain/IExamGeneratorPort';
+import { IExamImageFilterPort } from '../domain/IExamImageFilterPort';
 import { IExamImageStoragePort, UploadedExamImage } from '../domain/IExamImageStoragePort';
 
 const NAME_MAX_CHARS = 120;
@@ -20,6 +21,14 @@ export interface GenerateExamInput {
   skippedCount: number;
 }
 
+interface PreparedExam {
+  /** Images classified as photos, in their original relative order. */
+  photos: ExamImage[];
+  generated: GeneratedExamItem[];
+  /** Images rejected because their content was text, not a photo. */
+  rejected: number;
+}
+
 function generationFailed(detail?: string): AppError {
   return new AppError(
     502,
@@ -27,6 +36,15 @@ function generationFailed(detail?: string): AppError {
     true,
     'AI_EXAM_GENERATION_FAILED',
     detail
+  );
+}
+
+function noPhotos(): AppError {
+  return new AppError(
+    422,
+    'No se encontraron fotos válidas en los archivos. El examen solo usa fotos, no texto. Probá con otros archivos.',
+    true,
+    'EXAM_NO_ELIGIBLE_IMAGES'
   );
 }
 
@@ -64,18 +82,20 @@ function toCreateExamItem(
 }
 
 /**
- * Creates an image exam from already-normalized images.
+ * Creates a photo-only exam from already-normalized images.
  *
- * Order of operations matters: the AI runs before any private upload, so a
- * generation failure costs no storage and leaves no orphan assets. Every image
- * then becomes exactly one item; if anything fails after the first upload, the
- * images already stored are deleted best-effort and nothing is persisted.
+ * Order of operations matters: the photo filter and the AI question generation
+ * both run before any private upload, so an AI failure costs no storage and
+ * leaves no orphan assets. Every surviving photo then becomes exactly one item;
+ * if anything fails after the first upload, the images already stored are
+ * deleted best-effort and nothing is persisted.
  */
 export class GenerateExamUseCase {
   constructor(
     private readonly repo: IExamRepository,
     private readonly storage: IExamImageStoragePort,
-    private readonly generator: IExamGeneratorPort
+    private readonly generator: IExamGeneratorPort,
+    private readonly imageFilter: IExamImageFilterPort
   ) {}
 
   async execute(input: GenerateExamInput): Promise<Exam> {
@@ -92,7 +112,7 @@ export class GenerateExamUseCase {
     if (input.images.length === 0) {
       throw new AppError(
         422,
-        'No se encontró ninguna imagen válida para generar el examen. Probá con otros archivos.',
+        'No se encontró ninguna imagen válida para generar el examen. El examen solo usa fotos, no texto. Probá con otros archivos.',
         true,
         'EXAM_NO_ELIGIBLE_IMAGES'
       );
@@ -111,12 +131,12 @@ export class GenerateExamUseCase {
     }
 
     // AI first: no wasted private uploads and no orphan assets when it fails.
-    const generated = await this.generateWithinBudget(deduped, input.mode);
+    const { photos, generated, rejected } = await this.prepareWithinBudget(deduped, input.mode);
 
-    // Defensive: the generator contract is exactly one item per image.
-    if (generated.length !== deduped.length) {
+    // Defensive: the generator contract is exactly one item per photo.
+    if (generated.length !== photos.length) {
       throw generationFailed(
-        `generated ${generated.length} item(s) for ${deduped.length} image(s)`
+        `generated ${generated.length} item(s) for ${photos.length} photo(s)`
       );
     }
 
@@ -124,15 +144,15 @@ export class GenerateExamUseCase {
 
     try {
       const items: CreateExamItemInput[] = [];
-      for (let index = 0; index < deduped.length; index += 1) {
-        const stored = await this.storage.uploadImage(deduped[index]);
+      for (let index = 0; index < photos.length; index += 1) {
+        const stored = await this.storage.uploadImage(photos[index]);
         uploadedPublicIds.push(stored.publicId);
         items.push(toCreateExamItem(generated[index], stored));
       }
 
-      // Duplicates are reported as skipped, not silently discarded, so the UI
-      // can account for every submitted input.
-      const skippedCount = input.skippedCount + duplicates;
+      // Duplicates and text-rejected images are reported as skipped, not
+      // silently discarded, so the UI can account for every submitted input.
+      const skippedCount = input.skippedCount + duplicates + rejected;
 
       const exam = await this.repo.create({
         userId: input.userId,
@@ -143,7 +163,7 @@ export class GenerateExamUseCase {
       });
 
       console.log(
-        `[exam-generate] user=${input.userId} mode=${input.mode} items=${items.length} skipped=${skippedCount} deduped=${duplicates}`
+        `[exam-generate] user=${input.userId} mode=${input.mode} items=${items.length} skipped=${skippedCount} deduped=${duplicates} textRejected=${rejected}`
       );
 
       return exam;
@@ -154,16 +174,16 @@ export class GenerateExamUseCase {
   }
 
   /**
-   * Bounds the whole generation with a wall-clock budget.
+   * Bounds the whole photo-filter + generation pipeline with a wall-clock budget.
    *
-   * The losing generator promise cannot be cancelled — the vision SDK path has
-   * no AbortController — so the timer only bounds how long this request waits,
-   * not the provider work already in flight.
+   * The losing AI promises cannot be cancelled — the vision SDK path has no
+   * AbortController — so the timer only bounds how long this request waits, not
+   * the provider work already in flight.
    */
-  private async generateWithinBudget(
+  private async prepareWithinBudget(
     images: ExamImage[],
     mode: ExamMode
-  ): Promise<GeneratedExamItem[]> {
+  ): Promise<PreparedExam> {
     let timer: ReturnType<typeof setTimeout> | undefined;
 
     const timeout = new Promise<never>((_, reject) => {
@@ -180,10 +200,19 @@ export class GenerateExamUseCase {
     });
 
     try {
-      return await Promise.race([this.generator.generateItems(images, mode), timeout]);
+      return await Promise.race([this.prepare(images, mode), timeout]);
     } finally {
       if (timer) clearTimeout(timer);
     }
+  }
+
+  /** Filters out text images before any question is generated or image uploaded. */
+  private async prepare(images: ExamImage[], mode: ExamMode): Promise<PreparedExam> {
+    const { photos, rejected } = await this.imageFilter.filterPhotos(images);
+    if (photos.length === 0) throw noPhotos();
+
+    const generated = await this.generator.generateItems(photos, mode);
+    return { photos, generated, rejected };
   }
 
   /** Best-effort compensation: log failures so the original error is never masked. */

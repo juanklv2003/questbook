@@ -4,7 +4,7 @@
 
 New `backend/src/modules/exams/` (hex layering): `domain/` ports, `infra/` adapters (extraction, storage, generator, grader, repos), `useCases/`, `http/`. Mounted at `/api/v1/exams` behind `authMiddleware.requireAuth`.
 
-Generation is one request: validate → normalize → worker extraction → dedupe/cap → private upload → batched vision → validate JSON → insert in one transaction; failure before COMMIT persists nothing, and earlier uploads are deleted best-effort. Images stream through `GET /exams/:id/items/:itemId/image` after an ownership check, superseding the proposal's signed-URL mitigation: signed URLs cannot be owner-scoped.
+Generation is one request: validate → normalize → worker extraction → dedupe/cap → Gemini photo/text filter → batched vision generation → validate JSON → private upload → insert in one transaction; failure before COMMIT persists nothing, and earlier uploads are deleted best-effort. Both AI steps run before any upload. Images stream through `GET /exams/:id/items/:itemId/image` after an ownership check, superseding the proposal's signed-URL mitigation: signed URLs cannot be owner-scoped.
 
 ## Architecture Decisions
 
@@ -12,7 +12,7 @@ Generation is one request: validate → normalize → worker extraction → dedu
 |---|---|---|---|
 | 1 | `exams` module, own tables | `mode` on `decks` | Different lifecycle; decks untouched. |
 | 2 | `exams`, `exam_items`, `exam_attempts` | JSONB blob | Per-item grading, review, retake. |
-| 3 | Worker `images`: pinned `pdfjs-dist` `paintImageXObject`; `getScreenshot` fallback | OCR; second lib | Matches `pdf-parse`; scans lack text. |
+| 3 | Worker `images`: pinned `pdfjs-dist` `paintImageXObject`, embedded figures only | OCR; whole-page raster | Text must never become an image item, even when its text layer is missing. |
 | 4 | JPEG 1600px q82 (`@napi-rs/canvas`) | Originals | Bounds tokens; fixes EXIF. |
 | 5 | Cloudinary `image`/`authenticated`, `IExamImageStoragePort` | Public URLs; `bytea` | Private; no DB bloat. |
 | 6 | Stream after ownership check | Signed URL | Signed URLs leak. |
@@ -22,6 +22,7 @@ Generation is one request: validate → normalize → worker extraction → dedu
 | 10 | Test graded from `correct_index` | AI judge | Stored key decides. |
 | 11 | `examGenerateLimiter` 3/h, `examGradeLimiter` 30/h | Reuse deck limiter | Vision costs more. |
 | 12 | Hooks + containers; `BookCard.kind`; drawer tab | Separate screen | One library. |
+| 13 | `IExamImageFilterPort` + `GeminiExamImageFilter`: 4 images/call, order preserved, strict label count | Pixel heuristics; OCR | Reuses the existing vision chain; a caption inside a real figure does not make it text. |
 
 ## Data Flow
 
@@ -36,9 +37,11 @@ sequenceDiagram
   U->>C: POST /exams (mode, images, pdfs)
   C->>W: mode=images (capped)
   W-->>C: images[] + skipped
-  C->>S: upload authenticated
-  C->>A: batched inlineData
+  C->>A: classify photos vs text (4/call)
+  A-->>C: labels -> photos + rejected
+  C->>A: batched inlineData on photos
   A-->>C: items JSON
+  C->>S: upload authenticated
   C->>DB: insert (1 tx)
   C-->>U: 201 exam
 ```

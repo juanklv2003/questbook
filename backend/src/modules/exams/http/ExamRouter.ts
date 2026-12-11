@@ -8,6 +8,7 @@ import { PostgresExamAttemptRepository } from '../infra/PostgresExamAttemptRepos
 import { CloudinaryExamImageStorage } from '../infra/CloudinaryExamImageStorage';
 import { PdfImageExtractor } from '../infra/PdfImageExtractor';
 import { GeminiExamGenerator } from '../infra/GeminiExamGenerator';
+import { GeminiExamImageFilter } from '../infra/GeminiExamImageFilter';
 import { GeminiExamGrader } from '../infra/GeminiExamGrader';
 import { GeminiFailover } from '../../../core/ai/GeminiFailover';
 import { JwtTokenService } from '../../auth/infra/JwtTokenService';
@@ -20,12 +21,19 @@ const examRepo = new PostgresExamRepository();
 const attemptRepo = new PostgresExamAttemptRepository();
 const imageStorage = new CloudinaryExamImageStorage();
 const pdfExtractor = new PdfImageExtractor();
-const examGenerator = new GeminiExamGenerator(new GeminiFailover());
+const gemini = new GeminiFailover();
+const examGenerator = new GeminiExamGenerator(gemini);
+const examImageFilter = new GeminiExamImageFilter(gemini);
 const examGrader = new GeminiExamGrader();
 const tokenService = new JwtTokenService(env.JWT_SECRET);
 
 // 2. Use cases
-const generateExamUseCase = new GenerateExamUseCase(examRepo, imageStorage, examGenerator);
+const generateExamUseCase = new GenerateExamUseCase(
+  examRepo,
+  imageStorage,
+  examGenerator,
+  examImageFilter
+);
 const examUseCases = new ExamUseCases(examRepo, examGrader, attemptRepo, imageStorage);
 
 // 3. Controller
