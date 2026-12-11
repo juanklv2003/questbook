@@ -185,6 +185,7 @@ export function DeckDashboardContainer({
         open={showUploader}
         onClose={closeUploader}
         disableClose={isGenerating}
+        dataTour="deck-drawer-close"
       >
         <div className="flex flex-col items-center gap-6">
           <DeckUploader

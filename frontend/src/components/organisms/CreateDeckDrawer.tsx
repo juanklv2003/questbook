@@ -10,6 +10,8 @@ export interface CreateDeckDrawerProps {
   disableClose?: boolean;
   title?: string;
   description?: string;
+  /** Optional tour anchor on the close button. */
+  dataTour?: string;
   children: React.ReactNode;
 }
 
@@ -19,6 +21,7 @@ export function CreateDeckDrawer({
   disableClose = false,
   title,
   description,
+  dataTour,
   children,
 }: CreateDeckDrawerProps) {
   const { t } = useLanguage();
@@ -97,6 +100,7 @@ export function CreateDeckDrawer({
                 type="button"
                 onClick={onClose}
                 disabled={disableClose}
+                data-tour={dataTour}
                 aria-label={t("drawer.close")}
                 className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 disabled:pointer-events-none disabled:opacity-50"
               >

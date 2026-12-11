@@ -131,6 +131,7 @@ export function ExamLibraryContainer({ onOpenExam, createSignal = 0 }: ExamLibra
         open={drawerOpen}
         onClose={() => setDrawerOpen(false)}
         disableClose={isCreating}
+        dataTour="exam-drawer-close"
         title={t('exam.create')}
         description={t('exam.createDesc')}
       >

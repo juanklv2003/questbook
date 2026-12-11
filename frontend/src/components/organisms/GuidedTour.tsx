@@ -11,7 +11,7 @@ export interface GuidedTourProps {
   onClose: () => void
 }
 
-type TourAction = "open-exams" | "open-creator"
+type TourAction = "open-exams" | "open-creator" | "close-creator"
 
 interface TourStep {
   selector?: string
@@ -29,11 +29,6 @@ const STEPS: TourStep[] = [
     bodyKey: "tour.shelfBody",
   },
   {
-    selector: '[data-tour="create"]',
-    titleKey: "tour.createTitle",
-    bodyKey: "tour.createBody",
-  },
-  {
     selector: '[data-tour="nav-progress"]',
     titleKey: "tour.progressTitle",
     bodyKey: "tour.progressBody",
@@ -42,6 +37,23 @@ const STEPS: TourStep[] = [
     selector: '[data-tour="nav-about"]',
     titleKey: "tour.aboutTitle",
     bodyKey: "tour.aboutBody",
+  },
+  {
+    selector: '[data-tour="create"]',
+    titleKey: "tour.createTitle",
+    bodyKey: "tour.createBody",
+    action: "open-creator",
+  },
+  {
+    // No anchor: the book creator is already open behind the tour card.
+    titleKey: "tour.deckFormTitle",
+    bodyKey: "tour.deckFormBody",
+  },
+  {
+    selector: '[data-tour="deck-drawer-close"]',
+    titleKey: "tour.closeDrawerTitle",
+    bodyKey: "tour.closeDrawerBody",
+    action: "close-creator",
   },
   {
     selector: '[data-tour="mode-exams"]',
