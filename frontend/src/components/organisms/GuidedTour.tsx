@@ -11,10 +11,14 @@ export interface GuidedTourProps {
   onClose: () => void
 }
 
+type TourAction = "open-exams" | "open-creator"
+
 interface TourStep {
   selector?: string
   titleKey: TranslationKey
   bodyKey: TranslationKey
+  /** Clicks the real anchor before advancing, so the app follows along. */
+  action?: TourAction
   isLast?: boolean
 }
 
@@ -30,11 +34,6 @@ const STEPS: TourStep[] = [
     bodyKey: "tour.createBody",
   },
   {
-    selector: '[data-tour="mode-exams"]',
-    titleKey: "tour.examsTitle",
-    bodyKey: "tour.examsBody",
-  },
-  {
     selector: '[data-tour="nav-progress"]',
     titleKey: "tour.progressTitle",
     bodyKey: "tour.progressBody",
@@ -43,6 +42,23 @@ const STEPS: TourStep[] = [
     selector: '[data-tour="nav-about"]',
     titleKey: "tour.aboutTitle",
     bodyKey: "tour.aboutBody",
+  },
+  {
+    selector: '[data-tour="mode-exams"]',
+    titleKey: "tour.examsTitle",
+    bodyKey: "tour.examsBody",
+    action: "open-exams",
+  },
+  {
+    selector: '[data-tour="create"]',
+    titleKey: "tour.examCreateCtaTitle",
+    bodyKey: "tour.examCreateCtaBody",
+    action: "open-creator",
+  },
+  {
+    // No anchor: the exam creator is already open behind the tour card.
+    titleKey: "tour.createExamTitle",
+    bodyKey: "tour.createExamBody",
   },
 ]
 
@@ -192,6 +208,23 @@ export function GuidedTour({ open, onClose }: GuidedTourProps) {
     window.addEventListener("keydown", onKeyDown)
     return () => window.removeEventListener("keydown", onKeyDown)
   }, [open, onClose, goNext, goPrev])
+
+  // Driving steps use the app's own anchor handlers: switch to exams, then
+  // open the exam creator. Advancing in the same tick avoids a frame pointing
+  // at an anchor that the mode switch just unmounted.
+  React.useEffect(() => {
+    if (!open) return
+    const step = STEPS[index]
+    const selector = step.selector
+    if (!step.action || !selector) return
+
+    const timer = window.setTimeout(() => {
+      document.querySelector<HTMLElement>(selector)?.click()
+      setIndex((current) => Math.min(current + 1, LAST_INDEX))
+    }, 300)
+
+    return () => window.clearTimeout(timer)
+  }, [open, index])
 
   const placement = React.useMemo<Placement>(() => {
     const vw = viewport.width
