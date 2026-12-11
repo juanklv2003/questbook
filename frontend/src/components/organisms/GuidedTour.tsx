@@ -145,7 +145,9 @@ export function GuidedTour({ open, onClose }: GuidedTourProps) {
   React.useEffect(() => {
     if (!open) return
     const selector = STEPS[index].selector
-    selector && document.querySelector<HTMLElement>(selector)?.scrollIntoView({ block: "center", behavior: "smooth" })
+    if (selector) {
+      document.querySelector<HTMLElement>(selector)?.scrollIntoView({ block: "center", behavior: "smooth" })
+    }
   }, [open, index])
 
   React.useEffect(() => {
@@ -212,7 +214,7 @@ export function GuidedTour({ open, onClose }: GuidedTourProps) {
         return () => window.clearTimeout(timer)
       }
     }
-  }, [open, index, LAST_INDEX, setIndex, onClose])
+  }, [open, index, setIndex, onClose])
 
   const placement = React.useMemo<Placement>(() => {
     const vw = viewport.width
