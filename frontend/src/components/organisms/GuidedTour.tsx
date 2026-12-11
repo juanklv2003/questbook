@@ -191,6 +191,12 @@ export function GuidedTour({ open, onClose }: GuidedTourProps) {
   }, [open, index])
 
   const goNext = React.useCallback(() => {
+    // Driving steps act on Next instead of on arrival, so each card stays
+    // readable before the app switches views or opens a drawer.
+    const step = STEPS[index]
+    if (step.action && step.selector) {
+      document.querySelector<HTMLElement>(step.selector)?.click()
+    }
     if (index >= LAST_INDEX) onClose()
     else setIndex(index + 1)
   }, [index, onClose])
@@ -220,23 +226,6 @@ export function GuidedTour({ open, onClose }: GuidedTourProps) {
     window.addEventListener("keydown", onKeyDown)
     return () => window.removeEventListener("keydown", onKeyDown)
   }, [open, onClose, goNext, goPrev])
-
-  // Driving steps use the app's own anchor handlers: switch to exams, then
-  // open the exam creator. Advancing in the same tick avoids a frame pointing
-  // at an anchor that the mode switch just unmounted.
-  React.useEffect(() => {
-    if (!open) return
-    const step = STEPS[index]
-    const selector = step.selector
-    if (!step.action || !selector) return
-
-    const timer = window.setTimeout(() => {
-      document.querySelector<HTMLElement>(selector)?.click()
-      setIndex((current) => Math.min(current + 1, LAST_INDEX))
-    }, 300)
-
-    return () => window.clearTimeout(timer)
-  }, [open, index])
 
   const placement = React.useMemo<Placement>(() => {
     const vw = viewport.width

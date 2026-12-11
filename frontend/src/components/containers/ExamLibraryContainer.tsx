@@ -8,26 +8,12 @@ import { ExamBookCard } from '../molecules/ExamBookCard';
 import { useExams } from '../../hooks/useExams';
 import { useLanguage } from '../../i18n/LanguageContext';
 import type { Exam } from '../../types';
-import { SHELF_COUNT } from '../../lib/shelfUtils';
+import { useExamShelf } from '../../hooks/useExamShelf';
 
 export interface ExamLibraryContainerProps {
   onOpenExam: (examId: string) => void;
   /** Increment to open the create-exam drawer from outside (e.g. topbar CTA). */
   createSignal?: number;
-}
-
-/**
- * Distributes exams across the same three-shelf layout as the deck library,
- * preserving server order (newest first). Empty shelves are part of the look.
- */
-function shelfLayout(count: number): { shelves: number; shelfOf: (index: number) => number } {
-  const shelves = SHELF_COUNT;
-  if (count === 0) return { shelves, shelfOf: () => 0 };
-  const perShelf = Math.ceil(count / shelves);
-  return {
-    shelves,
-    shelfOf: (index) => Math.min(shelves - 1, Math.floor(index / perShelf)),
-  };
 }
 
 /**
@@ -50,7 +36,7 @@ export function ExamLibraryContainer({ onOpenExam, createSignal = 0 }: ExamLibra
     prevSignal.current = createSignal;
   }, [createSignal]);
 
-  const layout = React.useMemo(() => shelfLayout(exams.length), [exams.length]);
+  const { ordered, shelfCount, moveExam } = useExamShelf(exams);
 
   const handleCreate = async (input: ExamUploadInput) => {
     setActionError(null);
@@ -87,13 +73,18 @@ export function ExamLibraryContainer({ onOpenExam, createSignal = 0 }: ExamLibra
           ))}
         </Bookshelf>
       ) : exams.length > 0 ? (
-        <Bookshelf shelves={layout.shelves} shelfOf={layout.shelfOf}>
-          {exams.map((exam, index) => (
+        <Bookshelf
+          shelves={shelfCount}
+          shelfOf={(i) => ordered[i]?.shelf ?? 0}
+          bookIds={(i) => ordered[i]?.exam.id ?? null}
+          onMoveBook={moveExam}
+        >
+          {ordered.map(({ exam, shelf }) => (
             <ExamBookCard
               key={exam.id}
               exam={exam}
-              shelfIndex={layout.shelfOf(index)}
-              shelfCount={layout.shelves}
+              shelfIndex={shelf}
+              shelfCount={shelfCount}
               onOpen={() => onOpenExam(exam.id)}
               onDelete={() => void handleDelete(exam)}
             />
