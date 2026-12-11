@@ -15,7 +15,6 @@ interface TourStep {
   selector?: string
   titleKey: TranslationKey
   bodyKey: TranslationKey
-  openDrawer?: boolean
   isLast?: boolean
 }
 
@@ -29,7 +28,6 @@ const STEPS: TourStep[] = [
     selector: '[data-tour="create"]',
     titleKey: "tour.createTitle",
     bodyKey: "tour.createBody",
-    openDrawer: true,
   },
   {
     selector: '[data-tour="mode-exams"]',
@@ -194,27 +192,6 @@ export function GuidedTour({ open, onClose }: GuidedTourProps) {
     window.addEventListener("keydown", onKeyDown)
     return () => window.removeEventListener("keydown", onKeyDown)
   }, [open, onClose, goNext, goPrev])
-
-  // Auto-open drawer: si el paso actual tiene openDrawer=true, hacer clic
-  // después de montar el spotlight para abrir el drawer/create panel,
-  // y avanzar al siguiente paso automáticamente.
-  React.useEffect(() => {
-    if (!open) return
-    const currentStep = STEPS[index]
-    if (currentStep.openDrawer && currentStep.selector) {
-      const btn = document.querySelector<HTMLElement>(currentStep.selector)
-      if (btn) {
-        const timer = window.setTimeout(() => {
-          btn.click()
-          window.clearTimeout(timer)
-        }, 300)
-        // Después de abrir el drawer, avanzar al siguiente paso.
-        if (index < LAST_INDEX) setIndex(index + 1)
-        else onClose()
-        return () => window.clearTimeout(timer)
-      }
-    }
-  }, [open, index, setIndex, onClose])
 
   const placement = React.useMemo<Placement>(() => {
     const vw = viewport.width
