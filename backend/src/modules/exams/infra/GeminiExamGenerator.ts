@@ -1,6 +1,8 @@
 import { env } from '../../../config/env';
 import { generateVisionLlmJson } from '../../../core/ai/generateLlmText';
 import { GeminiFailover } from '../../../core/ai/GeminiFailover';
+import { chunk, mapPool } from '../../../core/ai/mapPool';
+import { examVisionThrottle } from '../../../core/ai/visionThrottle';
 import { AppError } from '../../../core/errors/AppError';
 import { ModelOverloadedError } from '../../../core/errors/ModelOverloadedError';
 import { QuotaExceededError } from '../../../core/errors/QuotaExceededError';
@@ -10,13 +12,16 @@ import { GeneratedExamItem, generatedExamItemSchema } from '../domain/ExamItem';
 import { IExamGeneratorPort } from '../domain/IExamGeneratorPort';
 
 /**
- * One vision call carries at most four images: the JSON for four items still
- * fits the output budget with margin, and a bad batch only costs four images.
+ * One vision call carries up to six images: fewer paced calls for a long PDF,
+ * while a bad batch still costs at most six images.
  */
-const IMAGES_PER_CALL = 4;
+const IMAGES_PER_CALL = 6;
 
-/** Enough for four `test` items with four options each and a reference. */
-const MAX_OUTPUT_TOKENS = 4096;
+/** Enough for six `test` items with four options each and a reference. */
+const MAX_OUTPUT_TOKENS = 6144;
+
+/** Paced calls stay under the provider rate limit while hiding their latency. */
+const CONCURRENCY = 3;
 
 function generationFailed(detail?: string): AppError {
   return new AppError(
@@ -100,11 +105,11 @@ function toGeneratedItem(mode: ExamMode, raw: unknown): GeneratedExamItem | null
 /**
  * Gemini vision adapter for exam item generation.
  *
- * Sends the images in batches of four and validates every returned item against
+ * Sends the images in batches of six and validates every returned item against
  * the mode's discriminated schema. The contract is exactly one item per image,
- * in input order: a missing or invalid position fails the whole generation
- * instead of being dropped, so the use case persists nothing. Batch-level
- * failures (quota, overload, timeout, unparseable JSON) propagate the same way.
+ * in input order: a malformed batch gets one retry, then fails the whole
+ * generation instead of dropping an item, so the use case persists nothing.
+ * Quota, overload, timeout and unparseable JSON propagate the same way.
  */
 export class GeminiExamGenerator implements IExamGeneratorPort {
   constructor(private readonly gemini: GeminiFailover) {}
@@ -114,34 +119,62 @@ export class GeminiExamGenerator implements IExamGeneratorPort {
       throw generationFailed('no images to generate');
     }
 
-    const generated: GeneratedExamItem[] = [];
+    const batches = chunk(images, IMAGES_PER_CALL);
+    const validatedPerBatch = await mapPool(batches, CONCURRENCY, (batch, batchIndex) =>
+      this.validatedBatch(batch, mode, batchIndex, images.length)
+    );
 
-    for (let offset = 0; offset < images.length; offset += IMAGES_PER_CALL) {
-      const batch = images.slice(offset, offset + IMAGES_PER_CALL);
-      const rawItems = await this.generateBatch(batch, mode);
+    return validatedPerBatch.flat();
+  }
 
-      for (let index = 0; index < batch.length; index += 1) {
+  /**
+   * Validates one batch and retries it once: a single malformed model reply
+   * should not discard an entire long PDF exam. Order is preserved by the pool.
+   */
+  private async validatedBatch(
+    images: ExamImage[],
+    mode: ExamMode,
+    batchIndex: number,
+    totalImages: number
+  ): Promise<GeneratedExamItem[]> {
+    for (let attempt = 0; attempt <= 1; attempt += 1) {
+      const rawItems = await this.generateBatch(images, mode);
+      const items: GeneratedExamItem[] = [];
+      let failedAt = -1;
+
+      for (let index = 0; index < images.length; index += 1) {
         const item = toGeneratedItem(mode, rawItems[index]);
         if (!item) {
-          throw generationFailed(
-            `item ${offset + index + 1} of ${images.length} failed validation`
-          );
+          failedAt = index;
+          break;
         }
-        generated.push(item);
+        items.push(item);
+      }
+
+      if (failedAt === -1) return items;
+      if (attempt === 0) {
+        console.warn(
+          `[exam-generate] batch ${batchIndex + 1} item ` +
+            `${batchIndex * IMAGES_PER_CALL + failedAt + 1} failed validation; retrying once.`
+        );
       }
     }
 
-    return generated;
+    throw generationFailed(
+      `item ${batchIndex * IMAGES_PER_CALL + 1} of ${totalImages} failed validation after retry`
+    );
   }
 
   private async generateBatch(images: ExamImage[], mode: ExamMode): Promise<unknown[]> {
     try {
-      const { value } = await generateVisionLlmJson(
-        this.gemini,
-        buildPrompt(mode, images.length),
-        images,
-        env.AI_EXAM_TIMEOUT_MS,
-        { maxTokens: MAX_OUTPUT_TOKENS }
+      const { value } = await examVisionThrottle.run(() =>
+        generateVisionLlmJson(
+          this.gemini,
+          buildPrompt(mode, images.length),
+          images,
+          env.AI_EXAM_TIMEOUT_MS,
+          { maxTokens: MAX_OUTPUT_TOKENS }
+        )
       );
       return readRawItems(value);
     } catch (error) {

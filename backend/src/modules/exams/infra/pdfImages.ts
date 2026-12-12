@@ -10,11 +10,14 @@ import { detectExamImageFormat, type ExamImageFormat } from './magicBytes';
  * source, even when its text layer is missing (a scan of text is still text).
  */
 
-/** Embedded images below this edge are decoration (bullets, icons, logos). */
-const IMAGE_THRESHOLD_PX = 160;
+/**
+ * Minimum embedded-image edge in pixels. The sediment atlas uses 82–158 px
+ * micrographs alongside larger ones; they are real photos, not decoration.
+ */
+const IMAGE_THRESHOLD_PX = 64;
 
 /** Hard safety cap on returned images; the use case applies `EXAM_MAX_ITEMS`. */
-const MAX_IMAGES = 100;
+const MAX_IMAGES = 500;
 
 const MIME_BY_FORMAT: Record<ExamImageFormat, string> = {
   jpg: 'image/jpeg',

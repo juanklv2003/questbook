@@ -2,17 +2,22 @@ import { z } from 'zod';
 import { env } from '../../../config/env';
 import { generateVisionLlmJson } from '../../../core/ai/generateLlmText';
 import { GeminiFailover } from '../../../core/ai/GeminiFailover';
+import { chunk, mapPool } from '../../../core/ai/mapPool';
+import { examVisionThrottle } from '../../../core/ai/visionThrottle';
 import { AppError } from '../../../core/errors/AppError';
 import { ModelOverloadedError } from '../../../core/errors/ModelOverloadedError';
 import { QuotaExceededError } from '../../../core/errors/QuotaExceededError';
 import type { ExamImage } from '../domain/ExamImage';
 import type { FilterExamImagesResult, IExamImageFilterPort } from '../domain/IExamImageFilterPort';
 
-/** One vision call classifies at most eight images (half the sequential calls). */
-const IMAGES_PER_CALL = 8;
+/** One vision call classifies up to sixteen labels; halving the calls halves paced time. */
+const IMAGES_PER_CALL = 16;
 
-/** Eight labels plus the JSON envelope fit far below this. */
-const MAX_OUTPUT_TOKENS = 512;
+/** Sixteen labels plus the JSON envelope fit far below this. */
+const MAX_OUTPUT_TOKENS = 768;
+
+/** Paced calls dominate the filter; a small pool only hides provider latency. */
+const CONCURRENCY = 3;
 
 const filterResponseSchema = z.strictObject({
   classifications: z.array(z.enum(['photo', 'text'])),
@@ -55,13 +60,16 @@ export class GeminiExamImageFilter implements IExamImageFilterPort {
   async filterPhotos(images: ExamImage[]): Promise<FilterExamImagesResult> {
     if (images.length === 0) return { photos: [], rejected: 0 };
 
+    const batches = chunk(images, IMAGES_PER_CALL);
+    const labelsPerBatch = await mapPool(batches, CONCURRENCY, (batch, index) =>
+      this.classifyBatch(batch, index * IMAGES_PER_CALL)
+    );
+
     const photos: ExamImage[] = [];
     let rejected = 0;
-
-    for (let offset = 0; offset < images.length; offset += IMAGES_PER_CALL) {
-      const batch = images.slice(offset, offset + IMAGES_PER_CALL);
-      const labels = await this.classifyBatch(batch, offset);
-
+    for (let batchIndex = 0; batchIndex < batches.length; batchIndex += 1) {
+      const batch = batches[batchIndex];
+      const labels = labelsPerBatch[batchIndex];
       for (let index = 0; index < batch.length; index += 1) {
         if (labels[index] === 'photo') {
           photos.push(batch[index]);
@@ -81,12 +89,14 @@ export class GeminiExamImageFilter implements IExamImageFilterPort {
     let value: unknown;
 
     try {
-      ({ value } = await generateVisionLlmJson(
-        this.gemini,
-        buildPrompt(images.length),
-        images,
-        env.AI_EXAM_TIMEOUT_MS,
-        { maxTokens: MAX_OUTPUT_TOKENS }
+      ({ value } = await examVisionThrottle.run(() =>
+        generateVisionLlmJson(
+          this.gemini,
+          buildPrompt(images.length),
+          images,
+          env.AI_EXAM_TIMEOUT_MS,
+          { maxTokens: MAX_OUTPUT_TOKENS }
+        )
       ));
     } catch (error) {
       if (

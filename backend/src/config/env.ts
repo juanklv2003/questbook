@@ -34,17 +34,17 @@ const envSchema = z.object({
   // Caracteres de texto del PDF incluidos en UNA llamada a la IA (default 200_000).
   AI_DECK_PROMPT_CHARS_PER_CALL: z.string().optional(),
   // --- Image exam generator ---
-  // Max items (figures/pages/uploads) a single exam can hold (default 40).
+  // Max items (figures/pages/uploads) a single exam can hold (default 150).
   EXAM_MAX_ITEMS: z.string().optional(),
   // Max size (MB) of one exam image (default 8).
   EXAM_IMAGE_MAX_MB: z.string().optional(),
-  // Max PDF pages scanned for exam images (default 25).
+  // Max PDF pages scanned for exam images (default 200).
   EXAM_MAX_PDF_PAGES: z.string().optional(),
   // Max characters of a written exam answer (default 2000).
   EXAM_ANSWER_MAX_CHARS: z.string().optional(),
   // Timeout (ms) per vision/grading LLM call (default 120_000).
   AI_EXAM_TIMEOUT_MS: z.string().optional(),
-  // Total wall-clock budget (ms) for one exam generation (default 300_000).
+  // Total wall-clock budget (ms) for one exam generation (default 1_200_000).
   AI_EXAM_TOTAL_TIMEOUT_MS: z.string().optional(),
   // Tamaño máximo del PDF subido (MB). Default 100. Multer guarda el archivo en RAM.
   MAX_PDF_UPLOAD_MB: z.string().optional(),
@@ -222,22 +222,22 @@ export const env = {
     20_000,
     500_000
   ),
-  /** Max items (figures/pages/uploads) a single exam can hold (default 40). */
-  EXAM_MAX_ITEMS: clampInt(_env.data.EXAM_MAX_ITEMS, 40, 1, 100),
+  /** Max items (figures/pages/uploads) a single exam can hold (default 150). */
+  EXAM_MAX_ITEMS: clampInt(_env.data.EXAM_MAX_ITEMS, 150, 1, 500),
   /** Max size (MB) of one exam image (default 8). */
   EXAM_IMAGE_MAX_MB: clampInt(_env.data.EXAM_IMAGE_MAX_MB, 8, 1, 50),
-  /** Max PDF pages scanned for exam images (default 25). */
-  EXAM_MAX_PDF_PAGES: clampInt(_env.data.EXAM_MAX_PDF_PAGES, 25, 1, 100),
+  /** Max PDF pages scanned for exam images (default 200). */
+  EXAM_MAX_PDF_PAGES: clampInt(_env.data.EXAM_MAX_PDF_PAGES, 200, 1, 1000),
   /** Max characters of a written exam answer (default 2000). */
   EXAM_ANSWER_MAX_CHARS: clampInt(_env.data.EXAM_ANSWER_MAX_CHARS, 2000, 100, 10_000),
   /** Timeout (ms) per vision/grading LLM call (default 120_000). */
   AI_EXAM_TIMEOUT_MS: clampInt(_env.data.AI_EXAM_TIMEOUT_MS, 120_000, 15_000, 300_000),
-  /** Total wall-clock budget (ms) for one exam generation (default 600_000). */
+  /** Total wall-clock budget (ms) for one exam generation (default 1_200_000). */
   AI_EXAM_TOTAL_TIMEOUT_MS: clampInt(
     _env.data.AI_EXAM_TOTAL_TIMEOUT_MS,
-    600_000,
+    1_200_000,
     60_000,
-    600_000
+    1_200_000
   ),
   /** Límite de subida PDF (bytes), configurable vía MAX_PDF_UPLOAD_MB (default 100). */
   MAX_PDF_UPLOAD_MB: clampInt(_env.data.MAX_PDF_UPLOAD_MB, 100, 1, 100),
