@@ -24,6 +24,15 @@ export interface ExamUploaderProps {
   onAcknowledgeQuota?: () => void;
 }
 
+export interface ExamUploaderState {
+  name: string;
+  mode: ExamMode;
+  images: File[];
+  pdfs: File[];
+  color: string;
+  language: string;
+}
+
 /**
  * Creation form for an image exam: name, immutable mode, and the source files
  * (photos and/or PDFs). Files are validated again on the server, which owns the
@@ -57,9 +66,14 @@ export function ExamUploader({
     setLocalError(null);
 
     if (name.trim().length === 0) {
-      setLocalError(t('exam.nameRequired'));
-      return;
+      // Si el nombre está vacío, intentar obtener el nombre del primer PDF
+      let defaultName = '';
+      if (pdfs.length > 0) {
+        defaultName = pdfs[0].name.replace(/\.[^/.]+$/, '').replace(/_/g, ' ').trim();
+      }
+      setName(defaultName || t('exam.namePlaceholder').replace('Ej.: ', ''));
     }
+
     if (totalFiles === 0) {
       setLocalError(t('exam.noFiles'));
       return;
@@ -92,7 +106,7 @@ export function ExamUploader({
         />
       </label>
 
-      <fieldset className="flex flex-col gap-2">
+      <fieldset className="flex flex-col gap-2 no-scrollbar">
         <legend className="text-sm font-medium">{t('exam.mode')}</legend>
         {(['written', 'test', 'name'] as const).map((option) => (
           <label
@@ -129,6 +143,11 @@ export function ExamUploader({
         ))}
       </fieldset>
 
+      <div className="flex items-center gap-2 text-xs text-muted-foreground">
+        <span>{t('exam.selectedImages', { count: images.length })}</span>
+        <span>{t('exam.selectedPdfs', { count: pdfs.length })}</span>
+      </div>
+
       <div className="flex flex-col gap-3">
         <div className="flex flex-col gap-1.5">
           <span className="text-sm font-medium">{t('exam.images')}</span>
@@ -151,7 +170,7 @@ export function ExamUploader({
             <ImagePlus className="h-4 w-4" aria-hidden="true" />
             {t('exam.pickImages')}
           </Button>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-muted-foreground">
             {t('exam.selectedImages', { count: images.length })}
           </p>
         </div>
@@ -177,7 +196,7 @@ export function ExamUploader({
             <FileText className="h-4 w-4" aria-hidden="true" />
             {t('exam.pickPdfs')}
           </Button>
-          <p className="text-xs text-muted-foreground">
+          <p className="text-muted-foreground">
             {t('exam.selectedPdfs', { count: pdfs.length })}
           </p>
         </div>
@@ -210,7 +229,8 @@ export function ExamUploader({
               style={{ width: `${Math.max(5, progress)}%` }}
             />
           </div>
-          <p className="text-xs text-muted-foreground">{t('exam.creating')}</p>
+          {/* Espaciado entre rueda y texto - estilo biblioteca */}
+          <p className="text-xs text-muted-foreground mt-1">{t('exam.creating')}</p>
         </div>
       )}
 
