@@ -1,4 +1,7 @@
 {
+  // Force TS rebuild cache purge on Render
+  "forceTSRebuild": true,
+  
   "compilerOptions": {
     "target": "es2022",
     "module": "commonjs",
