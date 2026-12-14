@@ -25,6 +25,13 @@ const envSchema = z.object({
     .string()
     .optional()
     .transform((v) => (v?.trim() ? v.trim() : undefined)),
+  // Visión de exámenes: 'groq' usa GROQ_API_KEY cuando Gemini agota cuota/saturación.
+  EXAM_VISION_FALLBACK: z.enum(['groq', 'none']).optional(),
+  // Modelo de Groq con visión (default qwen/qwen3.8-27b).
+  GROQ_VISION_MODEL: z
+    .string()
+    .optional()
+    .transform((v) => (v?.trim() ? v.trim() : undefined)),
   // Máximo de caracteres del PDF usados para el libro (default 1_000_000, máx 4_000_000 ≈ 1M tokens).
   PDF_MAX_TEXT_CHARS: z.string().optional(),
   // Timeout (ms) de la llamada IA al generar un mazo desde PDF (default 120_000).
@@ -194,6 +201,11 @@ export const env = {
   })(),
   /** Modelo Groq para fallback (OpenAI-compatible chat/completions). */
   GROQ_MODEL: _env.data.GROQ_MODEL ?? 'qwen/qwen3.6-27b',
+  /** Fallback de visión para exámenes: activo con GROQ_API_KEY salvo que se desactive. */
+  EXAM_VISION_FALLBACK:
+    _env.data.EXAM_VISION_FALLBACK ?? (_env.data.GROQ_API_KEY?.trim() ? 'groq' : 'none'),
+  /** Modelo multimodal de Groq; el actual acepta hasta 3 imágenes por petición. */
+  GROQ_VISION_MODEL: _env.data.GROQ_VISION_MODEL ?? 'qwen/qwen3.8-27b',
   /**
    * Caracteres máximos del texto del PDF que se usan para generar un mazo.
    *

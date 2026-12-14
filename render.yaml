@@ -50,6 +50,11 @@ services:
         sync: false
       - key: GROQ_MODEL
         sync: false
+      # Visión de exámenes: con GROQ_API_KEY, Gemini usa Groq cuando agota cuota/saturación.
+      - key: EXAM_VISION_FALLBACK
+        sync: false
+      - key: GROQ_VISION_MODEL
+        sync: false
       - key: PDF_MAX_TEXT_CHARS
         sync: false
       - key: AI_DECK_PROMPT_CHARS_PER_CALL

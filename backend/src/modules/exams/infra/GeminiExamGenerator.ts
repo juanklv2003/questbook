@@ -1,5 +1,5 @@
 import { env } from '../../../config/env';
-import { generateVisionLlmJson } from '../../../core/ai/generateLlmText';
+import { generateExamVisionJson } from '../../../core/ai/visionFallback';
 import { GeminiFailover } from '../../../core/ai/GeminiFailover';
 import { chunk, mapPool } from '../../../core/ai/mapPool';
 import { examVisionThrottle } from '../../../core/ai/visionThrottle';
@@ -168,7 +168,7 @@ export class GeminiExamGenerator implements IExamGeneratorPort {
   private async generateBatch(images: ExamImage[], mode: ExamMode): Promise<unknown[]> {
     try {
       const { value } = await examVisionThrottle.run(() =>
-        generateVisionLlmJson(
+        generateExamVisionJson(
           this.gemini,
           buildPrompt(mode, images.length),
           images,
