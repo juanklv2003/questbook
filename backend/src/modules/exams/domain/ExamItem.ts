@@ -24,7 +24,7 @@ export interface ExamItem {
   correctIndex: number | null;
   /** Stored reference explanation for both modes (hidden until review). */
   reference: string | null;
-  /** Mode of the item: 'written' or 'test'. */
+  /** Mode of the item: 'written', 'test' or 'name'. */
   mode: ExamMode;
 }
 
@@ -43,13 +43,23 @@ export const testExamItemContentSchema = z.strictObject({
   reference: z.string().min(1, 'reference is required'),
 });
 
+/** `name` items store only the correct short name; prompt/options stay NULL. */
+export const nameExamItemContentSchema = z.strictObject({
+  mode: z.literal('name'),
+  reference: z.string().min(1, 'reference is required'),
+});
+
 /**
- * Discriminated by `mode`: the written shape cannot carry `prompt`, `options`
- * or `correctIndex` (strict objects reject extra keys), and the test shape must
- * provide all three. `correctIndex` must point to an existing option.
+ * Discriminated by `mode`: written and name shapes cannot carry `prompt`,
+ * `options` or `correctIndex`; the test shape must provide all three.
+ * `correctIndex` must point to an existing option.
  */
 export const generatedExamItemSchema = z
-  .discriminatedUnion('mode', [writtenExamItemContentSchema, testExamItemContentSchema])
+  .discriminatedUnion('mode', [
+    writtenExamItemContentSchema,
+    testExamItemContentSchema,
+    nameExamItemContentSchema,
+  ])
   .superRefine((item, ctx) => {
     if (item.mode === 'test' && item.correctIndex >= item.options.length) {
       ctx.addIssue({

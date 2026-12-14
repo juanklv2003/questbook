@@ -23,18 +23,28 @@ export const writtenAnswerSchema = z.strictObject({
   improvements: z.array(z.string()),
 });
 
+/** Stored answer for a `name` item: the typed name plus its deterministic grade. */
+export const nameAnswerSchema = z.strictObject({
+  mode: z.literal('name'),
+  text: z.string().min(1).max(env.EXAM_ANSWER_MAX_CHARS),
+  score: z.number().min(0).max(100),
+  feedback: z.string(),
+});
+
 /**
- * Discriminated by `mode`: written answers carry a 0-100 score, test answers
- * carry the selected index. There is deliberately no pass/fail field; an
- * unanswered item is scored 0 by the session layer, not modeled here.
+ * Discriminated by `mode`: written and name answers carry a 0-100 score, test
+ * answers carry the selected index. There is deliberately no pass/fail field;
+ * an unanswered item is scored 0 by the session layer, not modeled here.
  */
 export const examAnswerSchema = z.discriminatedUnion('mode', [
   testAnswerSchema,
   writtenAnswerSchema,
+  nameAnswerSchema,
 ]);
 
 export type TestAnswer = z.infer<typeof testAnswerSchema>;
 export type WrittenAnswer = z.infer<typeof writtenAnswerSchema>;
+export type NameAnswer = z.infer<typeof nameAnswerSchema>;
 export type ExamAnswer = z.infer<typeof examAnswerSchema>;
 
 /** A persisted, owner-scoped attempt with stored answers and the computed score. */

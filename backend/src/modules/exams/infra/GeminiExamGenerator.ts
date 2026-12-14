@@ -17,8 +17,20 @@ import { IExamGeneratorPort } from '../domain/IExamGeneratorPort';
  */
 const IMAGES_PER_CALL = 6;
 
+/** `name` items are a single short label, so batches can be larger and cheaper. */
+const NAME_IMAGES_PER_CALL = 12;
+const NAME_OUTPUT_TOKENS = 1024;
+
 /** Enough for six `test` items with four options each and a reference. */
 const MAX_OUTPUT_TOKENS = 6144;
+
+function imagesPerCall(mode: ExamMode): number {
+  return mode === 'name' ? NAME_IMAGES_PER_CALL : IMAGES_PER_CALL;
+}
+
+function maxOutputTokens(mode: ExamMode): number {
+  return mode === 'name' ? NAME_OUTPUT_TOKENS : MAX_OUTPUT_TOKENS;
+}
 
 /** Paced calls stay under the provider rate limit while hiding their latency. */
 const CONCURRENCY = 3;
@@ -34,6 +46,22 @@ function generationFailed(detail?: string): AppError {
 }
 
 function buildPrompt(mode: ExamMode, imageCount: number): string {
+  if (mode === 'name') {
+    return [
+      `You are naming ${imageCount} microscopy image(s) for a learner.`,
+      'The images are provided in order: image 1 first, then image 2, and so on.',
+      'For EACH image, in the same order, give ONLY the name of what it shows.',
+      'Return JSON only, in this shape:',
+      '{"items":[{"reference":"short name"}]}',
+      'Rules:',
+      `- Exactly ${imageCount} item(s), in the order the images were provided. Never merge or skip an image.`,
+      '- "reference" is a name of 1-5 words: the structure, cell type or object in that image.',
+      '- No sentences, no explanation, no numbering, no "image 1" prefixes.',
+      '- Use only the key shown above. No extra keys, no markdown fences, no commentary.',
+      '- Write every name in Spanish; default to Spanish when it is ambiguous.',
+    ].join('\n');
+  }
+
   const shape =
     mode === 'written'
       ? '{"items":[{"reference":"model answer the grader will compare against"}]}'
@@ -84,7 +112,7 @@ function normalizeRawItem(mode: ExamMode, raw: unknown): unknown {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
   const record = raw as Record<string, unknown>;
 
-  if (mode === 'written') {
+  if (mode === 'written' || mode === 'name') {
     return { mode, reference: record.reference };
   }
   return {
@@ -119,9 +147,10 @@ export class GeminiExamGenerator implements IExamGeneratorPort {
       throw generationFailed('no images to generate');
     }
 
-    const batches = chunk(images, IMAGES_PER_CALL);
+    const perCall = imagesPerCall(mode);
+    const batches = chunk(images, perCall);
     const validatedPerBatch = await mapPool(batches, CONCURRENCY, (batch, batchIndex) =>
-      this.validatedBatch(batch, mode, batchIndex, images.length)
+      this.validatedBatch(batch, mode, batchIndex, images.length, perCall)
     );
 
     return validatedPerBatch.flat();
@@ -135,7 +164,8 @@ export class GeminiExamGenerator implements IExamGeneratorPort {
     images: ExamImage[],
     mode: ExamMode,
     batchIndex: number,
-    totalImages: number
+    totalImages: number,
+    perCall: number
   ): Promise<GeneratedExamItem[]> {
     for (let attempt = 0; attempt <= 1; attempt += 1) {
       const rawItems = await this.generateBatch(images, mode);
@@ -155,13 +185,13 @@ export class GeminiExamGenerator implements IExamGeneratorPort {
       if (attempt === 0) {
         console.warn(
           `[exam-generate] batch ${batchIndex + 1} item ` +
-            `${batchIndex * IMAGES_PER_CALL + failedAt + 1} failed validation; retrying once.`
+            `${batchIndex * perCall + failedAt + 1} failed validation; retrying once.`
         );
       }
     }
 
     throw generationFailed(
-      `item ${batchIndex * IMAGES_PER_CALL + 1} of ${totalImages} failed validation after retry`
+      `item ${batchIndex * perCall + 1} of ${totalImages} failed validation after retry`
     );
   }
 
@@ -173,7 +203,7 @@ export class GeminiExamGenerator implements IExamGeneratorPort {
           buildPrompt(mode, images.length),
           images,
           env.AI_EXAM_TIMEOUT_MS,
-          { maxTokens: MAX_OUTPUT_TOKENS }
+          { maxTokens: maxOutputTokens(mode) }
         )
       );
       return readRawItems(value);

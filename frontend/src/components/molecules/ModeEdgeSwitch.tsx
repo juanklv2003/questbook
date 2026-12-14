@@ -41,7 +41,7 @@ export function ModeEdgeSwitch({ side, label, ariaLabel, onClick, dataTour }: Mo
         title={ariaLabel}
         data-tour={dataTour}
         className={cn(
-          "pointer-events-auto group flex flex-col items-center gap-2 border border-border bg-card/95 py-3 pl-1.5 pr-2 shadow-[0_10px_30px_rgba(46,28,14,0.18)] backdrop-blur transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
+          "pointer-events-auto group flex cursor-pointer flex-col items-center gap-2 border border-border bg-card/95 py-3 pl-1.5 pr-2 shadow-[0_10px_30px_rgba(46,28,14,0.18)] backdrop-blur transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50",
           isRight ? "rounded-l-2xl border-r-0" : "rounded-r-2xl border-l-0"
         )}
       >

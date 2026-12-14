@@ -1,7 +1,9 @@
 import * as React from 'react';
 import { FileText, ImagePlus, Loader2 } from 'lucide-react';
 import { Button } from '../atoms/Button';
+import { QuotaCountdownAlert } from '../molecules/QuotaCountdownAlert';
 import { useLanguage } from '../../i18n/LanguageContext';
+import type { QuotaExceededInfo } from '../../types';
 import { getExamMaxItems } from '../../lib/uploadConfig';
 import type { ExamMode } from '../../types';
 
@@ -17,6 +19,9 @@ export interface ExamUploaderProps {
   isCreating: boolean;
   progress: number;
   error: string | null;
+  quotaExceeded?: QuotaExceededInfo | null;
+  overloaded?: QuotaExceededInfo | null;
+  onAcknowledgeQuota?: () => void;
 }
 
 /**
@@ -24,7 +29,15 @@ export interface ExamUploaderProps {
  * (photos and/or PDFs). Files are validated again on the server, which owns the
  * final magic-byte, size and item-count checks.
  */
-export function ExamUploader({ onSubmit, isCreating, progress, error }: ExamUploaderProps) {
+export function ExamUploader({
+  onSubmit,
+  isCreating,
+  progress,
+  error,
+  quotaExceeded = null,
+  overloaded = null,
+  onAcknowledgeQuota,
+}: ExamUploaderProps) {
   const { t } = useLanguage();
   const [name, setName] = React.useState('');
   const [mode, setMode] = React.useState<ExamMode>('written');
@@ -81,7 +94,7 @@ export function ExamUploader({ onSubmit, isCreating, progress, error }: ExamUplo
 
       <fieldset className="flex flex-col gap-2">
         <legend className="text-sm font-medium">{t('exam.mode')}</legend>
-        {(['written', 'test'] as const).map((option) => (
+        {(['written', 'test', 'name'] as const).map((option) => (
           <label
             key={option}
             className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 transition-colors ${
@@ -98,10 +111,18 @@ export function ExamUploader({ onSubmit, isCreating, progress, error }: ExamUplo
             />
             <span className="flex flex-col gap-0.5">
               <span className="text-sm font-medium">
-                {option === 'written' ? t('exam.modeWritten') : t('exam.modeTest')}
+                {option === 'written'
+                  ? t('exam.modeWritten')
+                  : option === 'name'
+                    ? t('exam.modeName')
+                    : t('exam.modeTest')}
               </span>
               <span className="text-xs leading-relaxed text-muted-foreground">
-                {option === 'written' ? t('exam.modeWrittenDesc') : t('exam.modeTestDesc')}
+                {option === 'written'
+                  ? t('exam.modeWrittenDesc')
+                  : option === 'name'
+                    ? t('exam.modeNameDesc')
+                    : t('exam.modeTestDesc')}
               </span>
             </span>
           </label>
@@ -166,7 +187,16 @@ export function ExamUploader({ onSubmit, isCreating, progress, error }: ExamUplo
         </p>
       </div>
 
-      {(localError || error) && (
+      {(quotaExceeded ?? overloaded) && onAcknowledgeQuota ? (
+        <QuotaCountdownAlert
+          quota={(quotaExceeded ?? overloaded)!}
+          onAcknowledge={onAcknowledgeQuota}
+          actionKey="generate"
+          variant={quotaExceeded ? 'quota' : 'overloaded'}
+        />
+      ) : null}
+
+      {(localError || error) && !(quotaExceeded ?? overloaded) && (
         <p role="alert" className="rounded-lg bg-destructive/10 px-3 py-2 text-sm text-destructive">
           {localError ?? error}
         </p>

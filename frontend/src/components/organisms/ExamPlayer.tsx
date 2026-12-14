@@ -14,15 +14,15 @@ export interface ExamPlayerProps {
 
 function emptyAnswers(items: ExamItem[]): ExamAnswerInput[] {
   return items.map((item) =>
-    item.mode === 'written'
-      ? { selectedIndex: null, text: '' }
-      : { selectedIndex: null, text: null }
+    item.mode === 'test'
+      ? { selectedIndex: null, text: null }
+      : { selectedIndex: null, text: '' }
   );
 }
 
 function isAnswered(item: ExamItem, answer: ExamAnswerInput | undefined): boolean {
   if (!answer) return false;
-  if (item.mode === 'written') return (answer.text ?? '').trim().length > 0;
+  if (item.mode !== 'test') return (answer.text ?? '').trim().length > 0;
   return answer.selectedIndex !== null;
 }
 
@@ -82,17 +82,34 @@ export function ExamPlayer({ items, onSubmit, isSubmitting, error, maxAnswerChar
         />
       </figure>
 
-      {item.mode === 'written' ? (
+      {item.mode !== 'test' ? (
         <label className="flex flex-col gap-1.5">
-          <span className="text-sm font-medium">{t('exam.writtenInstruction')}</span>
-          <textarea
-            value={answer.text ?? ''}
-            onChange={(event) => updateAnswer({ selectedIndex: null, text: event.target.value })}
-            placeholder={t('exam.writtenPlaceholder')}
-            maxLength={maxAnswerChars}
-            rows={5}
-            className="resize-y rounded-xl border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
-          />
+          <span className="text-sm font-medium">
+            {item.mode === 'name'
+              ? t('exam.nameInstruction')
+              : t('exam.writtenInstruction')}
+          </span>
+          {item.mode === 'name' ? (
+            <input
+              type="text"
+              value={answer.text ?? ''}
+              onChange={(event) =>
+                updateAnswer({ selectedIndex: null, text: event.target.value })
+              }
+              placeholder={t('exam.answerNamePlaceholder')}
+              maxLength={maxAnswerChars}
+              className="h-10 rounded-xl border bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+            />
+          ) : (
+            <textarea
+              value={answer.text ?? ''}
+              onChange={(event) => updateAnswer({ selectedIndex: null, text: event.target.value })}
+              placeholder={t('exam.writtenPlaceholder')}
+              maxLength={maxAnswerChars}
+              rows={5}
+              className="resize-y rounded-xl border bg-background px-3 py-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+            />
+          )}
           <span className="self-end text-xs text-muted-foreground">
             {t('exam.answerChars', {
               count: (answer.text ?? '').length,

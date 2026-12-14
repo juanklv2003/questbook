@@ -126,8 +126,14 @@ export function ExamReview({
 
                 {item.reference && (
                   <div>
-                    <span className="font-medium">{t('exam.reference')}: </span>
-                    <span className="text-muted-foreground">{item.reference}</span>
+                    <span className="font-medium">
+                      {item.mode === 'name'
+                        ? t('exam.correctName', { name: item.reference })
+                        : `${t('exam.reference')}:`}
+                    </span>
+                    {item.mode !== 'name' && (
+                      <span className="text-muted-foreground">{item.reference}</span>
+                    )}
                   </div>
                 )}
 

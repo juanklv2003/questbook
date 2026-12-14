@@ -1,9 +1,9 @@
 import { z } from 'zod';
 
 /** Interaction mode chosen once at creation and never changed afterwards. */
-export type ExamMode = 'written' | 'test';
+export type ExamMode = 'written' | 'test' | 'name';
 
-export const EXAM_MODES = ['written', 'test'] as const;
+export const EXAM_MODES = ['written', 'test', 'name'] as const;
 
 export const examModeSchema = z.enum(EXAM_MODES);
 

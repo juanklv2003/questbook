@@ -1,6 +1,7 @@
 import * as React from 'react';
 import apiClient from '../lib/axios';
 import { getApiErrorMessage } from '../lib/apiErrorMessage';
+import { parseOverloaded, parseQuotaExceeded } from '../lib/quota';
 import {
   createExamDirectly,
   type ExamDirectUploadTokenResponse,
@@ -14,6 +15,7 @@ import type {
   ExamItem,
   ExamMode,
   GradedItem,
+  QuotaExceededInfo,
 } from '../types';
 
 export interface CreateExamInput {
@@ -67,6 +69,8 @@ export function useExams() {
   const [error, setError] = React.useState<string | null>(null);
   const [isCreating, setIsCreating] = React.useState(false);
   const [createProgress, setCreateProgress] = React.useState(0);
+  const [quotaExceeded, setQuotaExceeded] = React.useState<QuotaExceededInfo | null>(null);
+  const [overloaded, setOverloaded] = React.useState<QuotaExceededInfo | null>(null);
 
   const refresh = React.useCallback(async () => {
     setIsLoading(true);
@@ -89,6 +93,8 @@ export function useExams() {
     setIsCreating(true);
     setCreateProgress(0);
     setError(null);
+    setQuotaExceeded(null);
+    setOverloaded(null);
     try {
       await loadUploadLimits();
       const maxImageBytes = getExamImageMaxMb() * 1024 * 1024;
@@ -114,6 +120,13 @@ export function useExams() {
       setExams((prev) => [exam, ...prev]);
       return exam;
     } catch (requestError) {
+      const quota = parseQuotaExceeded(requestError);
+      if (quota) {
+        setQuotaExceeded(quota);
+      } else {
+        const overload = parseOverloaded(requestError);
+        if (overload) setOverloaded(overload);
+      }
       const message = getApiErrorMessage(requestError, t, 'examCreate');
       setError(message);
       throw new Error(message, { cause: requestError });
@@ -128,7 +141,25 @@ export function useExams() {
     setExams((prev) => prev.filter((exam) => exam.id !== examId));
   }, []);
 
-  return { exams, isLoading, error, isCreating, createProgress, refresh, createExam, deleteExam };
+  const clearQuota = React.useCallback(() => {
+    setQuotaExceeded(null);
+    setOverloaded(null);
+    setError(null);
+  }, []);
+
+  return {
+    exams,
+    isLoading,
+    error,
+    isCreating,
+    createProgress,
+    quotaExceeded,
+    overloaded,
+    clearQuota,
+    refresh,
+    createExam,
+    deleteExam,
+  };
 }
 
 export interface ExamSubmissionResult {

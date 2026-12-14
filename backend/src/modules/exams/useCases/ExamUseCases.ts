@@ -164,6 +164,9 @@ export class ExamUseCases {
           answer: answer.text,
         });
         perItem.push({ ordinal: item.ordinal, ...result });
+      } else if (item.mode === 'name') {
+        const result = await this.grader.gradeName(item.reference, answer.text);
+        perItem.push({ ordinal: item.ordinal, ...result });
       } else {
         const result = await this.grader.gradeTest(item.correctIndex, answer.selectedIndex);
         perItem.push({ ordinal: item.ordinal, ...result });
@@ -241,7 +244,7 @@ export class ExamUseCases {
         );
       }
 
-      if (item.mode === 'written') {
+      if (item.mode === 'written' || item.mode === 'name') {
         const text = answer.text ?? '';
         if (text.length > maxChars) {
           throw new AppError(

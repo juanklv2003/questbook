@@ -102,7 +102,7 @@ export interface GenerateDeckResult {
 }
 
 /** Interaction mode chosen once when an image exam is created. */
-export type ExamMode = 'written' | 'test';
+export type ExamMode = 'written' | 'test' | 'name';
 
 export interface Exam {
   id: string;

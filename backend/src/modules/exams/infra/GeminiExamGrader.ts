@@ -3,8 +3,48 @@ import { ExamImage } from '../../../modules/exams/domain/ExamImage';
 import { IExamGraderPort, GradedResult, GradedAnswer } from '../../../modules/exams/domain/IExamGraderPort';
 import { ExamMode } from '../../../modules/exams/domain/Exam';
 
+/** Lowercase, strip diacritics/punctuation and a leading article. */
+export function normalizeExamName(value: string): string {
+  return value
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .trim()
+    .replace(/^(el|la|los|las)\s+/, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+}
+
 /** Pure-function grader that does NOT call any external model or API. */
 export class GeminiExamGrader implements IExamGraderPort {
+
+  /** Grades a `name` answer: exact match after normalization, no AI call. */
+  async gradeName(reference: string | null, answer: string | null): Promise<GradedResult> {
+    if (!reference || !answer) {
+      return Promise.resolve({
+        score: 0,
+        feedback: 'No respondiste este ítem.',
+        nuance: null,
+        improvements: ['Escribí el nombre de lo que muestra la imagen.'],
+      });
+    }
+
+    if (normalizeExamName(reference) === normalizeExamName(answer)) {
+      return Promise.resolve({
+        score: 100,
+        feedback: 'Nombre correcto',
+        nuance: null,
+        improvements: [],
+      });
+    }
+
+    return Promise.resolve({
+      score: 0,
+      feedback: `El nombre correcto es «${reference}».`,
+      nuance: null,
+      improvements: ['Compará tu respuesta con el nombre correcto.'],
+    });
+  }
 
   /** Grades a written answer against the item image and stored reference. */
   async gradeWritten(input: { image: ExamImage; reference: string | null; answer: string | null }): Promise<GradedResult> {
@@ -98,6 +138,8 @@ export class GeminiExamGrader implements IExamGraderPort {
       const image = input.images[i];
       if (input.mode === 'written') {
         results.push(await this.gradeWritten({ image, reference: ans.reference, answer: ans.text }));
+      } else if (input.mode === 'name') {
+        results.push(await this.gradeName(ans.reference, ans.text));
       } else {
         results.push(await this.gradeTest(ans.correctIndex, ans.selectedIndex));
       }
