@@ -76,6 +76,9 @@ function toItem(row: any): ExamItem {
   };
 }
 
+/** Columns written per exam_items row, used to build the multi-row placeholders. */
+const ITEM_COLUMNS = 8;
+
 /** Item columns plus the owning exam's immutable mode. */
 const ITEM_SELECT = `
   SELECT i.id, i.exam_id, i.ordinal, i.image_public_id, i.image_format,
@@ -100,21 +103,32 @@ export class PostgresExamRepository implements IExamRepository {
       const examRow = examResult.rows[0];
       if (!examRow) throw new Error('exam insert returned no row');
 
-      for (let ordinal = 0; ordinal < input.items.length; ordinal += 1) {
-        const item = input.items[ordinal];
+      if (input.items.length > 0) {
+        // One round-trip for the whole item set. `ordinal` keeps the exact
+        // photo order (and exam_items has UNIQUE (exam_id, ordinal)), so the
+        // row order semantics are identical to the previous per-item loop.
+        // EXAM_MAX_ITEMS caps items at 500 → 4_000 bind params, far below the
+        // Postgres limit, so no chunking is needed.
+        const values: unknown[] = [];
+        const tuples = input.items.map((item, ordinal) => {
+          const base = ordinal * ITEM_COLUMNS;
+          values.push(
+            examRow.id,
+            ordinal,
+            item.imagePublicId,
+            item.imageFormat,
+            item.prompt,
+            item.options === null ? null : JSON.stringify(item.options),
+            item.correctIndex,
+            item.reference
+          );
+          return `($${base + 1}, $${base + 2}, $${base + 3}, $${base + 4}, $${base + 5}, $${base + 6}::jsonb, $${base + 7}, $${base + 8})`;
+        });
+
         await run(`
           INSERT INTO exam_items (exam_id, ordinal, image_public_id, image_format, prompt, options, correct_index, reference)
-          VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8)
-        `, [
-          examRow.id,
-          ordinal,
-          item.imagePublicId,
-          item.imageFormat,
-          item.prompt,
-          item.options === null ? null : JSON.stringify(item.options),
-          item.correctIndex,
-          item.reference,
-        ]);
+          VALUES ${tuples.join(', ')}
+        `, values);
       }
 
       return toExam(examRow);

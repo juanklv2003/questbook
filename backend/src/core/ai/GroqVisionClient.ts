@@ -6,7 +6,7 @@ import { isModelOverloaded, isQuotaExhausted, parseRetryDelay } from './GeminiFa
 import { chunk, mapPool } from './mapPool';
 import { parseModelJson } from './generateLlmText';
 import type { VisionLlmImage, VisionJsonResult, VisionLlmOptions } from './generateLlmText';
-import { examVisionThrottle } from './visionThrottle';
+import { examGroqVisionThrottle } from './visionThrottle';
 
 const GROQ_CHAT_URL = 'https://api.groq.com/openai/v1/chat/completions';
 /** The current Groq vision model accepts at most three images per request. */
@@ -127,7 +127,7 @@ export async function generateVisionJsonWithGroq(
 
   const chunks = chunk(images, MAX_IMAGES_PER_REQUEST);
   const values = await mapPool(chunks, 3, (part) =>
-    examVisionThrottle.run(() =>
+    examGroqVisionThrottle.run(() =>
       callGroqVision(apiKey, prompt, part, timeoutMs, options?.maxTokens ?? MAX_OUTPUT_TOKENS)
     )
   );

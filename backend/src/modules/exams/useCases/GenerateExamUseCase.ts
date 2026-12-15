@@ -1,5 +1,6 @@
 import { createHash } from 'crypto';
 import { env } from '../../../config/env';
+import { mapPool } from '../../../core/ai/mapPool';
 import { AppError } from '../../../core/errors/AppError';
 import { Exam, ExamMode } from '../domain/Exam';
 import { ExamImage } from '../domain/ExamImage';
@@ -146,10 +147,40 @@ export class GenerateExamUseCase {
     const uploadedPublicIds: string[] = [];
 
     try {
+      // Uploads run concurrently, so every successful publicId is recorded as
+      // soon as it lands: if a later upload fails, the ids already stored are
+      // still in the list when the catch block runs cleanup.
+      let uploadError: unknown;
+      const uploadStartedAt = Date.now();
+      const uploads = await mapPool(
+        photos,
+        env.EXAM_UPLOAD_CONCURRENCY,
+        async (photo): Promise<UploadedExamImage | null> => {
+          // Stop starting new uploads after the first failure, but let the
+          // in-flight ones settle so their ids reach `uploadedPublicIds`.
+          if (uploadError !== undefined) return null;
+          try {
+            const stored = await this.storage.uploadImage(photo);
+            uploadedPublicIds.push(stored.publicId);
+            return stored;
+          } catch (error) {
+            uploadError ??= error;
+            return null;
+          }
+        }
+      );
+      const uploadMs = Date.now() - uploadStartedAt;
+      if (uploadError !== undefined) throw uploadError;
+
+      // `mapPool` preserves input order, so `uploads[index]` pairs with
+      // `generated[index]` and the item ordinals match `photos` order.
       const items: CreateExamItemInput[] = [];
       for (let index = 0; index < photos.length; index += 1) {
-        const stored = await this.storage.uploadImage(photos[index]);
-        uploadedPublicIds.push(stored.publicId);
+        const stored = uploads[index];
+        if (!stored) {
+          // Unreachable: a missing upload sets `uploadError` and throws above.
+          throw generationFailed(`missing uploaded image for photo ${index}`);
+        }
         items.push(toCreateExamItem(generated[index], stored));
       }
 
@@ -157,6 +188,7 @@ export class GenerateExamUseCase {
       // silently discarded, so the UI can account for every submitted input.
       const skippedCount = input.skippedCount + duplicates + rejected;
 
+      const dbStartedAt = Date.now();
       const exam = await this.repo.create({
         userId: input.userId,
         name,
@@ -164,9 +196,10 @@ export class GenerateExamUseCase {
         skippedCount,
         items,
       });
+      const dbMs = Date.now() - dbStartedAt;
 
       console.log(
-        `[exam-generate] user=${input.userId} mode=${input.mode} items=${items.length} skipped=${skippedCount} deduped=${duplicates} textRejected=${rejected} filterMs=${filterMs} generateMs=${generateMs}`
+        `[exam-generate] user=${input.userId} mode=${input.mode} items=${items.length} skipped=${skippedCount} deduped=${duplicates} textRejected=${rejected} filterMs=${filterMs} generateMs=${generateMs} uploadMs=${uploadMs} dbMs=${dbMs}`
       );
 
       return exam;

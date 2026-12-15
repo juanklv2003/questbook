@@ -51,8 +51,18 @@ const envSchema = z.object({
   EXAM_ANSWER_MAX_CHARS: z.string().optional(),
   // Timeout (ms) per vision/grading LLM call (default 240_000).
   AI_EXAM_TIMEOUT_MS: z.string().optional(),
-  // Total wall-clock budget (ms) for one exam generation (default 1_200_000).
+  // Total wall-clock budget (ms) for one exam generation (default 420_000).
   AI_EXAM_TOTAL_TIMEOUT_MS: z.string().optional(),
+  // Minimum spacing (ms) between Gemini vision calls (default 4_500).
+  EXAM_VISION_MIN_INTERVAL_MS: z.string().optional(),
+  // Minimum spacing (ms) between Groq vision calls (default 2_000).
+  EXAM_VISION_GROQ_MIN_INTERVAL_MS: z.string().optional(),
+  // Parallel Cloudinary uploads while creating an exam (default 6).
+  EXAM_UPLOAD_CONCURRENCY: z.string().optional(),
+  // Parallel image normalizations (canvas decode/encode) per exam (default 4).
+  EXAM_NORMALIZE_CONCURRENCY: z.string().optional(),
+  // Parallel PDF extractions per exam (default 1: each worker clones the PDF).
+  EXAM_PDF_CONCURRENCY: z.string().optional(),
   // Tamaño máximo del PDF subido (MB). Default 100. Multer guarda el archivo en RAM.
   MAX_PDF_UPLOAD_MB: z.string().optional(),
   DB_POOL_MAX: z.string().optional(),
@@ -244,13 +254,43 @@ export const env = {
   EXAM_ANSWER_MAX_CHARS: clampInt(_env.data.EXAM_ANSWER_MAX_CHARS, 2000, 100, 10_000),
   /** Timeout (ms) per vision/grading LLM call (default 240_000). */
   AI_EXAM_TIMEOUT_MS: clampInt(_env.data.AI_EXAM_TIMEOUT_MS, 240_000, 15_000, 300_000),
-  /** Total wall-clock budget (ms) for one exam generation (default 1_200_000). */
+  /** Total wall-clock budget (ms) for one exam generation (default 420_000). */
   AI_EXAM_TOTAL_TIMEOUT_MS: clampInt(
     _env.data.AI_EXAM_TOTAL_TIMEOUT_MS,
-    1_200_000,
+    420_000,
     60_000,
     1_200_000
   ),
+  /**
+   * Minimum spacing (ms) between Gemini vision calls.
+   *
+   * Gemini's free tier allows about 15 requests/minute, so 4_500 ms keeps a
+   * safety margin. The exam filter and generator share this window.
+   */
+  EXAM_VISION_MIN_INTERVAL_MS: clampInt(_env.data.EXAM_VISION_MIN_INTERVAL_MS, 4_500, 0, 30_000),
+  /**
+   * Minimum spacing (ms) between Groq vision calls.
+   *
+   * Groq requests carry at most three images, so one exam batch fans out into
+   * several calls; spacing them at the Gemini rate wasted the whole budget.
+   */
+  EXAM_VISION_GROQ_MIN_INTERVAL_MS: clampInt(
+    _env.data.EXAM_VISION_GROQ_MIN_INTERVAL_MS,
+    2_000,
+    0,
+    30_000
+  ),
+  /** Parallel Cloudinary uploads while creating one exam (default 6). */
+  EXAM_UPLOAD_CONCURRENCY: clampInt(_env.data.EXAM_UPLOAD_CONCURRENCY, 6, 1, 16),
+  /** Parallel image normalizations (canvas decode/encode) per exam (default 4). */
+  EXAM_NORMALIZE_CONCURRENCY: clampInt(_env.data.EXAM_NORMALIZE_CONCURRENCY, 4, 1, 8),
+  /**
+   * Parallel PDF extractions per exam (default 1).
+   *
+   * Each extraction runs in its own worker and structured-clones the whole PDF
+   * buffer, so the free Render plan (~512 MB) must not run several at once.
+   */
+  EXAM_PDF_CONCURRENCY: clampInt(_env.data.EXAM_PDF_CONCURRENCY, 1, 1, 3),
   /** Límite de subida PDF (bytes), configurable vía MAX_PDF_UPLOAD_MB (default 100). */
   MAX_PDF_UPLOAD_MB: clampInt(_env.data.MAX_PDF_UPLOAD_MB, 100, 1, 100),
   MAX_PDF_UPLOAD_BYTES: clampInt(_env.data.MAX_PDF_UPLOAD_MB, 100, 1, 100) * 1024 * 1024,

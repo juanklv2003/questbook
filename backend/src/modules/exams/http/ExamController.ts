@@ -1,6 +1,7 @@
 import { Request, Response } from 'express';
 import { z } from 'zod';
 import { env } from '../../../config/env';
+import { mapPool } from '../../../core/ai/mapPool';
 import { AppError } from '../../../core/errors/AppError';
 import { examModeSchema } from '../domain/Exam';
 import { Exam } from '../domain/Exam';
@@ -152,25 +153,48 @@ export class ExamController {
         throw new AppError(422, 'Subí al menos una imagen o un PDF para crear el examen.');
       }
 
-      const images: ExamImage[] = [];
-      let skippedCount = 0;
-
-      for (const file of imageFiles) {
-        const bytes = await readUploadedFileBuffer(file);
-        validateExamImage(bytes);
-        images.push(await normalizeExamImage(bytes));
-      }
-
-      for (const file of pdfFiles) {
-        const bytes = await readUploadedFileBuffer(file);
-        const extracted = await this.pdfExtractor.extractImages(bytes);
-        skippedCount += extracted.skipped;
-        for (const image of extracted.images) {
-          // PDF-extracted images were already filtered by magic bytes; the
-          // normalizer still bounds size and strips EXIF orientation.
-          images.push(await normalizeExamImage(image.data));
+      // Normalization is CPU-bound (canvas decode/encode), so it runs in a
+      // bounded pool. `mapPool` preserves input order, which keeps uploaded
+      // images before PDF images and keeps each document's pages in order.
+      const normalizeStartedAt = Date.now();
+      const normalizedFiles = await mapPool(
+        imageFiles,
+        env.EXAM_NORMALIZE_CONCURRENCY,
+        async (file) => {
+          const bytes = await readUploadedFileBuffer(file);
+          validateExamImage(bytes);
+          return normalizeExamImage(bytes);
         }
-      }
+      );
+      const normalizeMs = Date.now() - normalizeStartedAt;
+
+      const pdfStartedAt = Date.now();
+      const extractedPdfs = await mapPool(
+        pdfFiles,
+        env.EXAM_PDF_CONCURRENCY,
+        async (file) => this.pdfExtractor.extractImages(await readUploadedFileBuffer(file))
+      );
+
+      // Flattening keeps document order and page order; normalizing the flat
+      // list keeps one shared concurrency bound across every PDF.
+      const pdfImageBytes = extractedPdfs.flatMap((extracted) =>
+        extracted.images.map((image) => image.data)
+      );
+      // PDF-extracted images were already filtered by magic bytes; the
+      // normalizer still bounds size and strips EXIF orientation.
+      const normalizedPdfImages = await mapPool(
+        pdfImageBytes,
+        env.EXAM_NORMALIZE_CONCURRENCY,
+        (data) => normalizeExamImage(data)
+      );
+      const pdfMs = Date.now() - pdfStartedAt;
+
+      const images: ExamImage[] = [...normalizedFiles, ...normalizedPdfImages];
+      const skippedCount = extractedPdfs.reduce((total, extracted) => total + extracted.skipped, 0);
+
+      console.log(
+        `[exam-normalize] files=${imageFiles.length} pdfImages=${normalizedPdfImages.length} normalizeMs=${normalizeMs} pdfMs=${pdfMs}`
+      );
 
       const exam = await this.generateExamUseCase.execute({
         userId,

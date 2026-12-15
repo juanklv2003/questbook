@@ -1,3 +1,4 @@
+import { env } from '../../config/env';
 import { ModelOverloadedError } from '../errors/ModelOverloadedError';
 import { QuotaExceededError } from '../errors/QuotaExceededError';
 
@@ -55,4 +56,10 @@ export class VisionThrottle {
 }
 
 /** One window shared by the exam filter and generator, including concurrent exams. */
-export const examVisionThrottle = new VisionThrottle();
+export const examVisionThrottle = new VisionThrottle(env.EXAM_VISION_MIN_INTERVAL_MS);
+
+/**
+ * Groq needs its own window: the same singleton used to pace the outer Gemini
+ * call AND every Groq chunk, so a fallback exam waited twice per chunk.
+ */
+export const examGroqVisionThrottle = new VisionThrottle(env.EXAM_VISION_GROQ_MIN_INTERVAL_MS);
