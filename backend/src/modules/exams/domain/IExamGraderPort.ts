@@ -53,6 +53,9 @@ export interface IExamGraderPort {
   /** Grades a test item from correct_index and the student's selected index. */
   gradeTest(correctIndex: number | null, selectedIndex: number | null): Promise<GradedResult>;
 
+  /** Grades a `name` answer by normalized equality, with no AI call. */
+  gradeName(reference: string | null, answer: string | null): Promise<GradedResult>;
+
   /** Grades an array of answers for a given mode (written or test).
    *  Pure function of stored data; no external API calls.
    */
