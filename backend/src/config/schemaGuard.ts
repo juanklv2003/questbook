@@ -49,6 +49,27 @@ export async function findMissingColumns(
  */
 const IDEMPOTENT_SCHEMA_PATCHES: readonly string[] = [
   'ALTER TABLE decks ADD COLUMN IF NOT EXISTS pdf_source_names JSONB',
+  // The exams.mode CHECK is inline in migrateExams/initDb, so Postgres names it
+  // `exams_mode_check`. Without the `name` mode the insert fails with 23514
+  // AFTER the whole AI run (`UNEXPECTED ERROR ... violates check constraint
+  // "exams_mode_check"` → 500) because Render never runs migrations on deploy.
+  `DO $$
+   DECLARE
+     mode_def text;
+   BEGIN
+     IF to_regclass('public.exams') IS NULL THEN
+       RETURN;
+     END IF;
+     SELECT pg_get_constraintdef(oid) INTO mode_def
+       FROM pg_constraint
+      WHERE conrelid = 'public.exams'::regclass
+        AND conname = 'exams_mode_check';
+     IF mode_def IS NULL OR mode_def NOT LIKE '%''name''%' THEN
+       ALTER TABLE exams DROP CONSTRAINT IF EXISTS exams_mode_check;
+       ALTER TABLE exams ADD CONSTRAINT exams_mode_check
+         CHECK (mode IN ('written', 'test', 'name'));
+     END IF;
+   END $$`,
 ];
 
 export async function applySafeSchemaPatches(): Promise<void> {

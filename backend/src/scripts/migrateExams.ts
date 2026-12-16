@@ -33,7 +33,7 @@ async function run() {
         id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
         user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         name TEXT NOT NULL,
-        mode VARCHAR(20) NOT NULL CHECK (mode IN ('written', 'test')),
+        mode VARCHAR(20) NOT NULL CHECK (mode IN ('written', 'test', 'name')),
         item_count INT NOT NULL DEFAULT 0,
         skipped_count INT NOT NULL DEFAULT 0,
         created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP

@@ -12,6 +12,7 @@
     "migrate:flashcards-index": "ts-node src/scripts/migrateFlashcardsDeckIdIndex.ts",
     "migrate:deck-pdf-sources": "ts-node src/scripts/migrateDeckPdfSources.ts",
     "migrate:exams": "ts-node src/scripts/migrateExams.ts",
+    "migrate:exam-name-mode": "ts-node src/scripts/migrateExamNameMode.ts",
     "diagnose:deck-gen": "ts-node src/scripts/diagnoseDeckGeneration.ts"
   },
   "keywords": [],
