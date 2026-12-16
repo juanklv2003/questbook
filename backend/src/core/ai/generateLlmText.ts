@@ -5,6 +5,7 @@ import { generateWithGroq, isGroqConfigured } from './GroqClient';
 import { QuotaExceededError } from '../errors/QuotaExceededError';
 import { ModelOverloadedError } from '../errors/ModelOverloadedError';
 import { AppError } from '../errors/AppError';
+import { abortError, isAbortError, throwIfAborted } from './abort';
 
 export type DeckLlmUsage = {
   promptTokenCount?: number;
@@ -115,20 +116,43 @@ function sanitizeBlockReason(reason: string): string {
   return reason.replace(/\s+/g, ' ').trim().slice(0, 80);
 }
 
-function withTimeout<T>(promise: Promise<T>, timeoutMs: number, label: string): Promise<T> {
+function withTimeout<T>(
+  promise: Promise<T>,
+  timeoutMs: number,
+  label: string,
+  signal?: AbortSignal
+): Promise<T> {
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      reject(new Error(`${label} timed out after ${timeoutMs}ms`));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let settled = false;
+
+    const settle = (finish: () => void) => {
+      if (settled) return;
+      settled = true;
+      if (timer) clearTimeout(timer);
+      signal?.removeEventListener('abort', onAbort);
+      finish();
+    };
+
+    const onAbort = () => settle(() => reject(abortError()));
+
+    if (signal?.aborted) {
+      // The SDK request cannot be cancelled, but its late rejection must not
+      // surface as an unhandled rejection once we stop waiting for it.
+      promise.catch(() => {});
+      settle(() => reject(abortError()));
+      return;
+    }
+
+    timer = setTimeout(() => {
+      settle(() => reject(new Error(`${label} timed out after ${timeoutMs}ms`)));
     }, timeoutMs);
-    promise
-      .then((value) => {
-        clearTimeout(timer);
-        resolve(value);
-      })
-      .catch((error) => {
-        clearTimeout(timer);
-        reject(error);
-      });
+    signal?.addEventListener('abort', onAbort, { once: true });
+
+    promise.then(
+      (value) => settle(() => resolve(value)),
+      (error) => settle(() => reject(error))
+    );
   });
 }
 
@@ -149,7 +173,8 @@ async function runGeminiModelChain(
   content: string | Part[],
   timeoutMs: number,
   maxOutputTokens: number | undefined,
-  json: boolean
+  json: boolean,
+  signal?: AbortSignal
 ): Promise<DeckLlmResult> {
   const models = geminiModelCandidates();
   let lastError: unknown;
@@ -157,6 +182,9 @@ async function runGeminiModelChain(
   let overloadError: ModelOverloadedError | undefined;
 
   for (const model of models) {
+    // Past the deadline no further model is worth trying: each attempt costs
+    // up to `timeoutMs` of a request nobody is waiting for.
+    throwIfAborted(signal);
     try {
       const result = (await withTimeout(
         gemini.withFailover((client: GoogleGenerativeAI) =>
@@ -168,7 +196,8 @@ async function runGeminiModelChain(
             .generateContent(content)
         ),
         timeoutMs,
-        'Gemini'
+        'Gemini',
+        signal
       )) as GeminiGenerateResult;
       if (model !== models[0]) {
         console.warn(`[AI] Gemini used fallback model "${model}".`);
@@ -177,6 +206,7 @@ async function runGeminiModelChain(
       return readGeminiLlmResponse(result);
     } catch (error) {
       lastError = error;
+      if (isAbortError(error)) throw error;
       if (error instanceof QuotaExceededError) {
         quotaError = quotaError ?? error;
         console.warn(`[AI] Gemini "${model}" out of quota; trying next model.`);
@@ -304,6 +334,8 @@ export type VisionLlmOptions = {
   maxTokens?: number;
   /** Ask Gemini for `application/json`. Defaults to `true`. */
   json?: boolean;
+  /** Deadline signal: stops waiting and never starts another model attempt. */
+  signal?: AbortSignal;
 };
 
 export type VisionJsonResult = {
@@ -360,7 +392,8 @@ export async function generateVisionLlmText(
     visionParts(prompt, images),
     timeoutMs,
     options?.maxTokens,
-    options?.json !== false
+    options?.json !== false,
+    options?.signal
   );
 }
 
@@ -418,6 +451,8 @@ export async function generateVisionLlmJson(
     first.text.slice(0, MAX_REPAIR_ECHO_CHARS),
   ].join('\n');
 
+  // Past the deadline the repair turn must not start another provider call.
+  throwIfAborted(options?.signal);
   const repaired = await generateVisionLlmText(gemini, repairPrompt, images, timeoutMs, options);
 
   try {

@@ -14,5 +14,5 @@ export interface FilterExamImagesResult {
  * typeset formulas, text tables) must never become exam items.
  */
 export interface IExamImageFilterPort {
-  filterPhotos(images: ExamImage[]): Promise<FilterExamImagesResult>;
+  filterPhotos(images: ExamImage[], signal?: AbortSignal): Promise<FilterExamImagesResult>;
 }

@@ -214,45 +214,58 @@ export class GenerateExamUseCase {
   /**
    * Bounds the whole photo-filter + generation pipeline with a wall-clock budget.
    *
-   * The losing AI promises cannot be cancelled — the vision SDK path has no
-   * AbortController — so the timer only bounds how long this request waits, not
-   * the provider work already in flight.
+   * On expiry the request answers `503 AI_EXAM_TIMEOUT` and the AbortController
+   * stops remaining work: in-flight SDK requests may still finish (the SDK
+   * path has no abort), but no new batches, chunks, model attempts or retries
+   * are scheduled after the deadline.
    */
   private async prepareWithinBudget(
     images: ExamImage[],
     mode: ExamMode
   ): Promise<PreparedExam> {
+    const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
+    const timeoutError = new AppError(
+      503,
+      'La generación del examen tardó demasiado. Probá de nuevo en unos minutos.',
+      true,
+      'AI_EXAM_TIMEOUT'
+    );
 
     const timeout = new Promise<never>((_, reject) => {
       timer = setTimeout(() => {
-        reject(
-          new AppError(
-            503,
-            'La generación del examen tardó demasiado. Probá de nuevo en unos minutos.',
-            true,
-            'AI_EXAM_TIMEOUT'
-          )
-        );
+        // Reject first so the client sees the 503, then abort so the losing
+        // pipeline stops scheduling new provider work.
+        reject(timeoutError);
+        controller.abort();
       }, env.AI_EXAM_TOTAL_TIMEOUT_MS);
     });
 
     try {
-      return await Promise.race([this.prepare(images, mode), timeout]);
+      return await Promise.race([this.prepare(images, mode, controller.signal), timeout]);
+    } catch (error) {
+      // Anything the abort unwinds is the deadline: never surface a raw
+      // abort error or a wrapped 502 when the timer already won.
+      if (controller.signal.aborted && !(error instanceof AppError)) throw timeoutError;
+      throw error;
     } finally {
       if (timer) clearTimeout(timer);
     }
   }
 
   /** Filters out text images before any question is generated or image uploaded. */
-  private async prepare(images: ExamImage[], mode: ExamMode): Promise<PreparedExam> {
+  private async prepare(
+    images: ExamImage[],
+    mode: ExamMode,
+    signal: AbortSignal
+  ): Promise<PreparedExam> {
     const filterStartedAt = Date.now();
-    const { photos, rejected } = await this.imageFilter.filterPhotos(images);
+    const { photos, rejected } = await this.imageFilter.filterPhotos(images, signal);
     const filterMs = Date.now() - filterStartedAt;
     if (photos.length === 0) throw noPhotos();
 
     const generateStartedAt = Date.now();
-    const generated = await this.generator.generateItems(photos, mode);
+    const generated = await this.generator.generateItems(photos, mode, signal);
     return {
       photos,
       generated,

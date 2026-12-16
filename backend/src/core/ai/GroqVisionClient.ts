@@ -43,7 +43,8 @@ async function callGroqVision(
   prompt: string,
   images: VisionLlmImage[],
   timeoutMs: number,
-  maxTokens: number
+  maxTokens: number,
+  parentSignal?: AbortSignal
 ): Promise<unknown> {
   const payload: Record<string, unknown> = {
     model: env.GROQ_VISION_MODEL,
@@ -65,11 +66,18 @@ async function callGroqVision(
     reasoning_effort: 'none',
   };
 
+  // The parent deadline and the per-call ceiling both abort the fetch; without
+  // a parent signal the per-call timeout behaves exactly as before.
+  const timeoutSignal = AbortSignal.timeout(timeoutMs);
+  const signal = parentSignal
+    ? AbortSignal.any([parentSignal, timeoutSignal])
+    : timeoutSignal;
+
   const response = await fetch(GROQ_CHAT_URL, {
     method: 'POST',
     headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
-    signal: AbortSignal.timeout(timeoutMs),
+    signal,
   });
   const body = (await response.json()) as GroqVisionResponse;
 
@@ -112,10 +120,11 @@ async function callGroqVision(
 
 /**
  * Vision fallback for exams. Groq's model takes at most three images per call,
- * so batches are split and their JSON arrays merged in order.
+ * so batches are split and their JSON arrays merged in order. The prompt is
+ * built per chunk so each request asks for exactly the images it carries.
  */
 export async function generateVisionJsonWithGroq(
-  prompt: string,
+  buildPrompt: (imageCount: number) => string,
   images: VisionLlmImage[],
   timeoutMs: number,
   options?: VisionLlmOptions
@@ -125,11 +134,25 @@ export async function generateVisionJsonWithGroq(
     throw new QuotaExceededError(60, undefined, 'No hay una clave de Groq configurada.');
   }
 
+  const signal = options?.signal;
   const chunks = chunk(images, MAX_IMAGES_PER_REQUEST);
-  const values = await mapPool(chunks, 3, (part) =>
-    examGroqVisionThrottle.run(() =>
-      callGroqVision(apiKey, prompt, part, timeoutMs, options?.maxTokens ?? MAX_OUTPUT_TOKENS)
-    )
+  const values = await mapPool(
+    chunks,
+    3,
+    (part) =>
+      examGroqVisionThrottle.run(
+        () =>
+          callGroqVision(
+            apiKey,
+            buildPrompt(part.length),
+            part,
+            timeoutMs,
+            options?.maxTokens ?? MAX_OUTPUT_TOKENS,
+            signal
+          ),
+        signal
+      ),
+    signal
   );
 
   return { value: mergeChunkValues(values) };

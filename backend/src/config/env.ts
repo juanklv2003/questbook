@@ -254,10 +254,14 @@ export const env = {
   EXAM_ANSWER_MAX_CHARS: clampInt(_env.data.EXAM_ANSWER_MAX_CHARS, 2000, 100, 10_000),
   /** Timeout (ms) per vision/grading LLM call (default 240_000). */
   AI_EXAM_TIMEOUT_MS: clampInt(_env.data.AI_EXAM_TIMEOUT_MS, 240_000, 15_000, 300_000),
-  /** Total wall-clock budget (ms) for one exam generation (default 420_000). */
+  /**
+   * Total wall-clock budget (ms) for one exam generation (default 600_000).
+   * On expiry the request answers 503 and the deadline aborts the remaining
+   * scheduled vision work (no new batches, chunks, model attempts or retries).
+   */
   AI_EXAM_TOTAL_TIMEOUT_MS: clampInt(
     _env.data.AI_EXAM_TOTAL_TIMEOUT_MS,
-    420_000,
+    600_000,
     60_000,
     1_200_000
   ),

@@ -1,35 +1,85 @@
 import { env } from '../../config/env';
 import { ModelOverloadedError } from '../errors/ModelOverloadedError';
 import { QuotaExceededError } from '../errors/QuotaExceededError';
+import { isAbortError } from './abort';
 import { generateVisionLlmJson } from './generateLlmText';
 import type { VisionJsonResult, VisionLlmImage, VisionLlmOptions } from './generateLlmText';
 import { generateVisionJsonWithGroq } from './GroqVisionClient';
 import type { GeminiFailover } from './GeminiFailover';
 
+/** Gemini cooldown after a provider failure, clamped to this window. */
+const GEMINI_COOLDOWN_MIN_S = 60;
+const GEMINI_COOLDOWN_MAX_S = 180;
+const GEMINI_COOLDOWN_FALLBACK_S = 60;
+
+/**
+ * Process-wide Gemini cooldown for the exam vision path. Once the Gemini chain
+ * fails for provider reasons, walking all dead models again for every batch
+ * burns the whole exam budget, so later batches go straight to Groq.
+ */
+let geminiCooldownUntil = 0;
+
 /** Only provider failures fall back; schema/JSON validation stays authoritative. */
 function isProviderFailure(error: unknown): boolean {
+  if (isAbortError(error)) return false;
   if (error instanceof QuotaExceededError || error instanceof ModelOverloadedError) return true;
   const detail = `${(error as { hint?: unknown })?.hint ?? ''} ${(error as { message?: unknown })?.message ?? ''}`;
   return /timed out|timeout|overload|quota|429|503/i.test(detail);
 }
 
+function providerRetryAfterSeconds(error: unknown): number {
+  const seconds = (error as { retryAfterSeconds?: unknown })?.retryAfterSeconds;
+  return typeof seconds === 'number' && Number.isFinite(seconds) && seconds > 0
+    ? seconds
+    : GEMINI_COOLDOWN_FALLBACK_S;
+}
+
+/** Marks Gemini unavailable for a clamped cooldown; logs once per extension. */
+function startGeminiCooldown(error: unknown): void {
+  const seconds = Math.min(
+    Math.max(providerRetryAfterSeconds(error), GEMINI_COOLDOWN_MIN_S),
+    GEMINI_COOLDOWN_MAX_S
+  );
+  const until = Date.now() + seconds * 1000;
+  if (until <= geminiCooldownUntil) return;
+  geminiCooldownUntil = until;
+  console.warn(
+    `[exam-vision] Gemini cooling down for ${Math.round(seconds)}s; routing vision calls to Groq.`
+  );
+}
+
 /**
  * Exam vision call: Gemini first, Groq when Gemini runs out of quota or is
- * saturated. The prompt, strict schemas and response shape stay unchanged.
+ * saturated. `buildPrompt` receives the image count so Groq's 3-image chunks
+ * ask for exactly their own images while Gemini gets the whole batch prompt.
+ * The prompt, strict schemas and response shape stay unchanged.
  */
 export async function generateExamVisionJson(
   gemini: GeminiFailover,
-  prompt: string,
+  buildPrompt: (imageCount: number) => string,
   images: VisionLlmImage[],
   timeoutMs: number,
   options?: VisionLlmOptions
 ): Promise<VisionJsonResult> {
+  const useGroq = env.EXAM_VISION_FALLBACK === 'groq';
+
+  if (useGroq && Date.now() < geminiCooldownUntil) {
+    return generateVisionJsonWithGroq(buildPrompt, images, timeoutMs, options);
+  }
+
   try {
-    return await generateVisionLlmJson(gemini, prompt, images, timeoutMs, options);
+    return await generateVisionLlmJson(
+      gemini,
+      buildPrompt(images.length),
+      images,
+      timeoutMs,
+      options
+    );
   } catch (error) {
-    if (env.EXAM_VISION_FALLBACK !== 'groq' || !isProviderFailure(error)) throw error;
+    if (!useGroq || !isProviderFailure(error)) throw error;
+    startGeminiCooldown(error);
     const detail = (error as { hint?: unknown })?.hint ?? (error as { message?: unknown })?.message;
     console.warn(`[exam-vision] Gemini unavailable (${String(detail).slice(0, 120)}); using Groq.`);
-    return generateVisionJsonWithGroq(prompt, images, timeoutMs, options);
+    return generateVisionJsonWithGroq(buildPrompt, images, timeoutMs, options);
   }
 }

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { env } from '../../../config/env';
+import { isAbortError } from '../../../core/ai/abort';
 import { generateExamVisionJson } from '../../../core/ai/visionFallback';
 import { GeminiFailover } from '../../../core/ai/GeminiFailover';
 import { chunk, mapPool } from '../../../core/ai/mapPool';
@@ -50,19 +51,25 @@ function buildPrompt(count: number): string {
 /**
  * Gemini vision adapter for the photo-only gate.
  *
- * Sends images in batches of eight and requires exactly one classification per
+ * Sends images in batches of sixteen and requires exactly one classification per
  * image. A missing, extra or invalid label fails the whole exam: unlike the
  * generator, this gate must never silently drop or invent an image.
  */
 export class GeminiExamImageFilter implements IExamImageFilterPort {
   constructor(private readonly gemini: GeminiFailover) {}
 
-  async filterPhotos(images: ExamImage[]): Promise<FilterExamImagesResult> {
+  async filterPhotos(
+    images: ExamImage[],
+    signal?: AbortSignal
+  ): Promise<FilterExamImagesResult> {
     if (images.length === 0) return { photos: [], rejected: 0 };
 
     const batches = chunk(images, IMAGES_PER_CALL);
-    const labelsPerBatch = await mapPool(batches, CONCURRENCY, (batch, index) =>
-      this.classifyBatch(batch, index * IMAGES_PER_CALL)
+    const labelsPerBatch = await mapPool(
+      batches,
+      CONCURRENCY,
+      (batch, index) => this.classifyBatch(batch, index * IMAGES_PER_CALL, signal),
+      signal
     );
 
     const photos: ExamImage[] = [];
@@ -84,21 +91,27 @@ export class GeminiExamImageFilter implements IExamImageFilterPort {
 
   private async classifyBatch(
     images: ExamImage[],
-    offset: number
+    offset: number,
+    signal?: AbortSignal
   ): Promise<Classification[]> {
     let value: unknown;
 
     try {
-      ({ value } = await examVisionThrottle.run(() =>
-        generateExamVisionJson(
-          this.gemini,
-          buildPrompt(images.length),
-          images,
-          env.AI_EXAM_TIMEOUT_MS,
-          { maxTokens: MAX_OUTPUT_TOKENS }
-        )
+      ({ value } = await examVisionThrottle.run(
+        () =>
+          generateExamVisionJson(
+            this.gemini,
+            buildPrompt,
+            images,
+            env.AI_EXAM_TIMEOUT_MS,
+            { maxTokens: MAX_OUTPUT_TOKENS, signal }
+          ),
+        signal
       ));
     } catch (error) {
+      // Abort is the exam deadline, not a filter failure: let the use case
+      // answer with the 503 timeout error.
+      if (isAbortError(error)) throw error;
       if (
         error instanceof AppError ||
         error instanceof QuotaExceededError ||

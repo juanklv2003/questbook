@@ -1,4 +1,5 @@
 import { env } from '../../../config/env';
+import { isAbortError } from '../../../core/ai/abort';
 import { generateExamVisionJson } from '../../../core/ai/visionFallback';
 import { GeminiFailover } from '../../../core/ai/GeminiFailover';
 import { chunk, mapPool } from '../../../core/ai/mapPool';
@@ -142,15 +143,23 @@ function toGeneratedItem(mode: ExamMode, raw: unknown): GeneratedExamItem | null
 export class GeminiExamGenerator implements IExamGeneratorPort {
   constructor(private readonly gemini: GeminiFailover) {}
 
-  async generateItems(images: ExamImage[], mode: ExamMode): Promise<GeneratedExamItem[]> {
+  async generateItems(
+    images: ExamImage[],
+    mode: ExamMode,
+    signal?: AbortSignal
+  ): Promise<GeneratedExamItem[]> {
     if (images.length === 0) {
       throw generationFailed('no images to generate');
     }
 
     const perCall = imagesPerCall(mode);
     const batches = chunk(images, perCall);
-    const validatedPerBatch = await mapPool(batches, CONCURRENCY, (batch, batchIndex) =>
-      this.validatedBatch(batch, mode, batchIndex, images.length, perCall)
+    const validatedPerBatch = await mapPool(
+      batches,
+      CONCURRENCY,
+      (batch, batchIndex) =>
+        this.validatedBatch(batch, mode, batchIndex, images.length, perCall, signal),
+      signal
     );
 
     return validatedPerBatch.flat();
@@ -165,10 +174,11 @@ export class GeminiExamGenerator implements IExamGeneratorPort {
     mode: ExamMode,
     batchIndex: number,
     totalImages: number,
-    perCall: number
+    perCall: number,
+    signal?: AbortSignal
   ): Promise<GeneratedExamItem[]> {
     for (let attempt = 0; attempt <= 1; attempt += 1) {
-      const rawItems = await this.generateBatch(images, mode);
+      const rawItems = await this.generateBatch(images, mode, signal);
       const items: GeneratedExamItem[] = [];
       let failedAt = -1;
 
@@ -195,19 +205,28 @@ export class GeminiExamGenerator implements IExamGeneratorPort {
     );
   }
 
-  private async generateBatch(images: ExamImage[], mode: ExamMode): Promise<unknown[]> {
+  private async generateBatch(
+    images: ExamImage[],
+    mode: ExamMode,
+    signal?: AbortSignal
+  ): Promise<unknown[]> {
     try {
-      const { value } = await examVisionThrottle.run(() =>
-        generateExamVisionJson(
-          this.gemini,
-          buildPrompt(mode, images.length),
-          images,
-          env.AI_EXAM_TIMEOUT_MS,
-          { maxTokens: maxOutputTokens(mode) }
-        )
+      const { value } = await examVisionThrottle.run(
+        () =>
+          generateExamVisionJson(
+            this.gemini,
+            (imageCount) => buildPrompt(mode, imageCount),
+            images,
+            env.AI_EXAM_TIMEOUT_MS,
+            { maxTokens: maxOutputTokens(mode), signal }
+          ),
+        signal
       );
       return readRawItems(value);
     } catch (error) {
+      // Abort is the exam deadline, not a generation failure: let the use case
+      // answer with the 503 timeout error.
+      if (isAbortError(error)) throw error;
       if (
         error instanceof AppError ||
         error instanceof QuotaExceededError ||
