@@ -34,6 +34,7 @@ async function run() {
         user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
         name TEXT NOT NULL,
         mode VARCHAR(20) NOT NULL CHECK (mode IN ('written', 'test', 'name')),
+        color VARCHAR(20),
         item_count INT NOT NULL DEFAULT 0,
         skipped_count INT NOT NULL DEFAULT 0,
         created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP
@@ -82,6 +83,10 @@ async function run() {
     // added here so `migrate:exams` also repairs an already-created table.
     await sql`
       ALTER TABLE exam_attempts ADD COLUMN IF NOT EXISTS per_item_graded JSONB NOT NULL DEFAULT '[]'::jsonb;
+    `;
+    // Same repair for exams.color: tables created before the color feature.
+    await sql`
+      ALTER TABLE exams ADD COLUMN IF NOT EXISTS color VARCHAR(20);
     `;
     // Index: exam_items(exam_id, ordinal) is already covered by the UNIQUE
     // (exam_id, ordinal) constraint above; only the two remaining indexes are created.

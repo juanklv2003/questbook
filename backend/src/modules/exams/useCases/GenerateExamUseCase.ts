@@ -16,6 +16,7 @@ export interface GenerateExamInput {
   userId: string;
   name: string;
   mode: ExamMode;
+  color?: string;
   /** Normalized images in extraction order. */
   images: ExamImage[];
   /** Inputs (e.g. PDF pages) that yielded no eligible image. */
@@ -193,6 +194,7 @@ export class GenerateExamUseCase {
         userId: input.userId,
         name,
         mode: input.mode,
+        color: input.color ?? 'primary',
         skippedCount,
         items,
       });

@@ -18,6 +18,8 @@ export interface Exam {
   userId: string;
   name: string;
   mode: ExamMode;
+  /** Same palette as decks: `#rrggbb` or a legacy name. */
+  color: string;
   itemCount: number;
   skippedCount: number;
   createdAt: Date;

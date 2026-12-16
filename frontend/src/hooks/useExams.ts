@@ -23,6 +23,7 @@ export interface CreateExamInput {
   mode: ExamMode;
   images: File[];
   pdfs: File[];
+  color: string;
 }
 
 /**
@@ -108,6 +109,7 @@ export function useExams() {
       const form = new FormData();
       form.append('name', input.name.trim());
       form.append('mode', input.mode);
+      form.append('color', input.color);
       input.images.forEach((file) => form.append('images', file));
       input.pdfs.forEach((file) => form.append('pdfs', file));
 

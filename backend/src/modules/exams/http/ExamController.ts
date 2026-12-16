@@ -4,6 +4,7 @@ import { env } from '../../../config/env';
 import { mapPool } from '../../../core/ai/mapPool';
 import { AppError } from '../../../core/errors/AppError';
 import { examModeSchema } from '../domain/Exam';
+import { parseExamColor } from '../domain/examColor';
 import { Exam } from '../domain/Exam';
 import { ExamItem } from '../domain/ExamItem';
 import { GenerateExamUseCase } from '../useCases/GenerateExamUseCase';
@@ -21,6 +22,7 @@ type UploadedFile = Express.Multer.File;
 const createExamBodySchema = z.object({
   name: z.string().trim().min(1, 'El nombre del examen es requerido.').max(120),
   mode: examModeSchema,
+  color: z.string().trim().max(32).optional(),
 });
 
 const submitBodySchema = z.object({
@@ -39,6 +41,7 @@ function examDto(exam: Exam) {
     id: exam.id,
     name: exam.name,
     mode: exam.mode,
+    color: exam.color ?? null,
     itemCount: exam.itemCount,
     skippedCount: exam.skippedCount,
     createdAt:
@@ -200,6 +203,7 @@ export class ExamController {
         userId,
         name: parsed.data.name,
         mode: parsed.data.mode,
+        color: parseExamColor(parsed.data.color),
         images,
         skippedCount,
       });

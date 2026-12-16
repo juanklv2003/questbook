@@ -21,6 +21,7 @@ export const REQUIRED_SCHEMA_COLUMNS: readonly RequiredColumn[] = [
   { table: 'decks', column: 'correct_count' },
   { table: 'decks', column: 'pdf_source_names' },
   { table: 'exams', column: 'mode' },
+  { table: 'exams', column: 'color' },
   { table: 'exam_items', column: 'reference' },
   { table: 'exam_attempts', column: 'status' },
   { table: 'exam_attempts', column: 'per_item_graded' },
@@ -49,6 +50,9 @@ export async function findMissingColumns(
  */
 const IDEMPOTENT_SCHEMA_PATCHES: readonly string[] = [
   'ALTER TABLE decks ADD COLUMN IF NOT EXISTS pdf_source_names JSONB',
+  // Same reason: exams.color ships in migrateExams/initDb, and Render never
+  // runs migrations on deploy.
+  'ALTER TABLE exams ADD COLUMN IF NOT EXISTS color VARCHAR(20)',
   // The exams.mode CHECK is inline in migrateExams/initDb, so Postgres names it
   // `exams_mode_check`. Without the `name` mode the insert fails with 23514
   // AFTER the whole AI run (`UNEXPECTED ERROR ... violates check constraint

@@ -110,7 +110,7 @@ export function ExamLibraryContainer({ onOpenExam, createSignal = 0 }: ExamLibra
             </div>
             <h3 className="mb-2 text-xl font-medium">{t('exam.emptyTitle')}</h3>
             <p className="mb-6 max-w-sm px-4 text-center text-muted-foreground">{t('exam.empty')}</p>
-            <Button type="button" onClick={() => setDrawerOpen(true)}>
+            <Button type="button" onClick={() => setDrawerOpen(true)} className="gap-2">
               <Plus className="h-4 w-4" aria-hidden="true" />
               {t('exam.create')}
             </Button>

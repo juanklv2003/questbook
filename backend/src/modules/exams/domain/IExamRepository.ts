@@ -15,6 +15,7 @@ export interface CreateExamInput {
   userId: string;
   name: string;
   mode: ExamMode;
+  color?: string;
   skippedCount: number;
   items: CreateExamItemInput[];
 }

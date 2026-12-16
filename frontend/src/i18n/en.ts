@@ -367,6 +367,7 @@ export const en: { [K in keyof typeof es]: string } = {
   "exam.createdOn": "Created {date}",
   "exam.name": "Exam name",
   "exam.namePlaceholder": "E.g.: Anatomy — Skeletal system",
+  "exam.nameFromPdfHint": "With no name, the exam will be named after the PDF: {name}",
   "exam.nameRequired": "Enter a name for the exam.",
   "exam.mode": "Mode",
   "exam.modeWritten": "Written",

@@ -55,6 +55,7 @@ function toExam(row: any): Exam {
     userId: row.user_id,
     name: row.name,
     mode: row.mode,
+    color: row.color ?? 'primary',
     itemCount: Number(row.item_count),
     skippedCount: Number(row.skipped_count),
     createdAt: row.created_at,
@@ -95,10 +96,10 @@ export class PostgresExamRepository implements IExamRepository {
   async create(input: CreateExamInput): Promise<Exam> {
     return withTransaction(async (run) => {
       const examResult = await run(`
-        INSERT INTO exams (user_id, name, mode, item_count, skipped_count)
-        VALUES ($1, $2, $3, $4, $5)
-        RETURNING id, user_id, name, mode, item_count, skipped_count, created_at
-      `, [input.userId, input.name, input.mode, input.items.length, input.skippedCount]);
+        INSERT INTO exams (user_id, name, mode, color, item_count, skipped_count)
+        VALUES ($1, $2, $3, $4, $5, $6)
+        RETURNING id, user_id, name, mode, color, item_count, skipped_count, created_at
+      `, [input.userId, input.name, input.mode, input.color ?? 'primary', input.items.length, input.skippedCount]);
 
       const examRow = examResult.rows[0];
       if (!examRow) throw new Error('exam insert returned no row');
@@ -137,7 +138,7 @@ export class PostgresExamRepository implements IExamRepository {
 
   async findById(id: string): Promise<Exam | null> {
     const result = await query(`
-      SELECT id, user_id, name, mode, item_count, skipped_count, created_at FROM exams WHERE id = $1
+      SELECT id, user_id, name, mode, color, item_count, skipped_count, created_at FROM exams WHERE id = $1
     `, [id]);
     if (result.rows.length === 0) return null;
     return toExam(result.rows[0]);
@@ -145,7 +146,7 @@ export class PostgresExamRepository implements IExamRepository {
 
   async findByIdForUser(id: string, userId: string): Promise<Exam | null> {
     const result = await query(`
-      SELECT id, user_id, name, mode, item_count, skipped_count, created_at
+      SELECT id, user_id, name, mode, color, item_count, skipped_count, created_at
         FROM exams WHERE id = $1 AND user_id = $2
     `, [id, userId]);
     if (result.rows.length === 0) return null;
@@ -165,7 +166,7 @@ export class PostgresExamRepository implements IExamRepository {
 
   async findAllByUser(userId: string): Promise<Exam[]> {
     const result = await query(`
-      SELECT id, user_id, name, mode, item_count, skipped_count, created_at
+      SELECT id, user_id, name, mode, color, item_count, skipped_count, created_at
         FROM exams WHERE user_id = $1 ORDER BY created_at DESC
     `, [userId]);
     return result.rows.map(toExam);

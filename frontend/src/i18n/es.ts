@@ -368,6 +368,7 @@ export const es = {
   "exam.createdOn": "Creado el {date}",
   "exam.name": "Nombre del examen",
   "exam.namePlaceholder": "Ej.: Anatomía — Sistema óseo",
+  "exam.nameFromPdfHint": "Sin nombre, el examen se llamará como el PDF: {name}",
   "exam.nameRequired": "Escribe un nombre para el examen.",
   "exam.mode": "Modo",
   "exam.modeWritten": "Escrito",

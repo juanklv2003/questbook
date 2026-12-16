@@ -111,6 +111,8 @@ export interface Exam {
   itemCount: number;
   skippedCount: number;
   createdAt: string;
+  /** Same palette as decks: `#rrggbb` or a legacy name; null on old rows. */
+  color?: string | null;
 }
 
 /** Answer keys (`reference`, `correctIndex`) only arrive after submission. */

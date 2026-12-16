@@ -6,6 +6,7 @@ import { FileImage, GraduationCap, Play, Trash2 } from "lucide-react"
 import { useLanguage } from "../../i18n/LanguageContext"
 import {
   deckColorPrefersDarkText,
+  normalizeDeckColor,
   resolveDeckColor,
   type LegacyDeckColor,
 } from "../../lib/deckColor"
@@ -65,7 +66,8 @@ export interface ExamBookCardProps {
  */
 export function ExamBookCard({ exam, shelfIndex, shelfCount, onOpen, onDelete }: ExamBookCardProps) {
   const { t, locale } = useLanguage()
-  const accent = getAccentForExam(exam.name)
+  // Persisted color wins; exams created before the column existed keep the hash.
+  const accent = normalizeDeckColor(exam.color) ?? getAccentForExam(exam.name)
   const accentCss = resolveDeckColor(accent)
   const darkText = deckColorPrefersDarkText(accent)
 
@@ -85,7 +87,12 @@ export function ExamBookCard({ exam, shelfIndex, shelfCount, onOpen, onDelete }:
   const height = getHeightForItems(exam.itemCount)
   const width = getWidthForItems(exam.itemCount)
 
-  const modeLabel = exam.mode === "written" ? t("exam.modeWritten") : t("exam.modeTest")
+  const modeLabel =
+    exam.mode === "written"
+      ? t("exam.modeWritten")
+      : exam.mode === "name"
+        ? t("exam.modeName")
+        : t("exam.modeTest")
   const itemsLabel = t("exam.items", { count: exam.itemCount })
   const createdAt = new Date(exam.createdAt)
   const dateLabel = Number.isNaN(createdAt.getTime())

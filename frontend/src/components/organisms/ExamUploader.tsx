@@ -1,7 +1,9 @@
 import * as React from 'react';
 import { FileText, ImagePlus, Loader2 } from 'lucide-react';
 import { Button } from '../atoms/Button';
+import { DeckColorPicker } from '../molecules/DeckColorPicker';
 import { QuotaCountdownAlert } from '../molecules/QuotaCountdownAlert';
+import { useDeckSavedColors } from '../../hooks/useDeckSavedColors';
 import { useLanguage } from '../../i18n/LanguageContext';
 import type { QuotaExceededInfo } from '../../types';
 import { getExamMaxItems } from '../../lib/uploadConfig';
@@ -12,6 +14,24 @@ export interface ExamUploadInput {
   mode: ExamMode;
   images: File[];
   pdfs: File[];
+  color: string;
+}
+
+/** Same ceiling the server enforces on `name` (zod `.max(120)`). */
+const NAME_MAX_CHARS = 120;
+
+/**
+ * Title derived from the first PDF's file name, used when the input is empty:
+ * `Histologia_2-tejidos.pdf` → `Histologia 2 tejidos`.
+ */
+function nameFromPdf(file: File): string {
+  return file.name
+    .replace(/\.[^/.]+$/, '')
+    .replace(/[_-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, NAME_MAX_CHARS)
+    .trim();
 }
 
 export interface ExamUploaderProps {
@@ -24,19 +44,10 @@ export interface ExamUploaderProps {
   onAcknowledgeQuota?: () => void;
 }
 
-export interface ExamUploaderState {
-  name: string;
-  mode: ExamMode;
-  images: File[];
-  pdfs: File[];
-  color: string;
-  language: string;
-}
-
 /**
- * Creation form for an image exam: name, immutable mode, and the source files
- * (photos and/or PDFs). Files are validated again on the server, which owns the
- * final magic-byte, size and item-count checks.
+ * Creation form for an image exam: name, color, immutable mode and the source
+ * files (photos and/or PDFs). Files are validated again on the server, which
+ * owns the final magic-byte, size and item-count checks.
  */
 export function ExamUploader({
   onSubmit,
@@ -49,39 +60,43 @@ export function ExamUploader({
 }: ExamUploaderProps) {
   const { t } = useLanguage();
   const [name, setName] = React.useState('');
-  const [mode, setMode] = React.useState<ExamMode>('written');
+  const [color, setColor] = React.useState<string>('primary');
+  const [mode, setMode] = React.useState<ExamMode>('name');
   const [images, setImages] = React.useState<File[]>([]);
   const [pdfs, setPdfs] = React.useState<File[]>([]);
   const [localError, setLocalError] = React.useState<string | null>(null);
+  const { savedColors, saveColor, removeColor } = useDeckSavedColors();
 
   const imagesRef = React.useRef<HTMLInputElement>(null);
   const pdfsRef = React.useRef<HTMLInputElement>(null);
 
   const maxItems = getExamMaxItems();
   const totalFiles = images.length + pdfs.length;
-  const canSubmit = !isCreating && name.trim().length > 0 && totalFiles > 0;
+  const firstPdf = pdfs[0];
+  // The title is optional only when a PDF can supply one; images alone need a name.
+  const derivedName = firstPdf ? nameFromPdf(firstPdf) : '';
+  const canSubmit =
+    !isCreating && totalFiles > 0 && (name.trim().length > 0 || derivedName.length > 0);
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     setLocalError(null);
-
-    if (name.trim().length === 0) {
-      // Si el nombre está vacío, intentar obtener el nombre del primer PDF
-      let defaultName = '';
-      if (pdfs.length > 0) {
-        defaultName = pdfs[0].name.replace(/\.[^/.]+$/, '').replace(/_/g, ' ').trim();
-      }
-      setName(defaultName || t('exam.namePlaceholder').replace('Ej.: ', ''));
-    }
 
     if (totalFiles === 0) {
       setLocalError(t('exam.noFiles'));
       return;
     }
 
+    const resolvedName = name.trim() || derivedName;
+    if (!resolvedName) {
+      setLocalError(t('exam.nameRequired'));
+      return;
+    }
+
     try {
-      await onSubmit({ name: name.trim(), mode, images, pdfs });
+      await onSubmit({ name: resolvedName, mode, images, pdfs, color });
       setName('');
+      setColor('primary');
       setImages([]);
       setPdfs([]);
       if (imagesRef.current) imagesRef.current.value = '';
@@ -102,9 +117,30 @@ export function ExamUploader({
           placeholder={t('exam.namePlaceholder')}
           maxLength={120}
           data-autofocus
+          aria-describedby={name.trim().length === 0 && derivedName ? 'exam-name-hint' : undefined}
           className="h-10 rounded-lg border bg-background px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
         />
+        {name.trim().length === 0 && derivedName ? (
+          <span id="exam-name-hint" className="text-xs text-muted-foreground">
+            {t('exam.nameFromPdfHint', { name: derivedName })}
+          </span>
+        ) : null}
       </label>
+
+      <div className="flex flex-col gap-2">
+        <span id="exam-color-label" className="text-sm font-medium">
+          {t('up.color')}
+        </span>
+        <DeckColorPicker
+          value={color}
+          onChange={setColor}
+          labelId="exam-color-label"
+          disabled={isCreating}
+          savedColors={savedColors}
+          onSaveColor={saveColor}
+          onRemoveColor={removeColor}
+        />
+      </div>
 
       <fieldset className="flex flex-col gap-2 no-scrollbar">
         <legend className="text-sm font-medium">{t('exam.mode')}</legend>
@@ -165,7 +201,7 @@ export function ExamUploader({
             variant="outline"
             onClick={() => imagesRef.current?.click()}
             disabled={isCreating}
-            className="justify-start"
+            className="justify-start gap-2"
           >
             <ImagePlus className="h-4 w-4" aria-hidden="true" />
             {t('exam.pickImages')}
@@ -191,7 +227,7 @@ export function ExamUploader({
             variant="outline"
             onClick={() => pdfsRef.current?.click()}
             disabled={isCreating}
-            className="justify-start"
+            className="justify-start gap-2"
           >
             <FileText className="h-4 w-4" aria-hidden="true" />
             {t('exam.pickPdfs')}

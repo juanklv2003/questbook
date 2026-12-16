@@ -81,7 +81,7 @@ export function Navbar({ onGoHome, onLogout, onOpenCreator, onNavigate, examMode
             type="button"
             onClick={onOpenCreator}
             data-tour="create"
-            className="h-9 px-3 sm:h-10 sm:px-4 bg-primary text-primary-foreground hover:bg-primary/90 shadow-md"
+            className="h-9 gap-2 px-3 sm:h-10 sm:px-4 bg-primary text-primary-foreground hover:bg-primary/90 shadow-md"
           >
             {examMode ? (
               <GraduationCap className="h-4 w-4" aria-hidden="true" />
