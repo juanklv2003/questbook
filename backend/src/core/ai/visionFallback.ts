@@ -13,6 +13,13 @@ const GEMINI_COOLDOWN_MAX_S = 180;
 const GEMINI_COOLDOWN_FALLBACK_S = 60;
 
 /**
+ * Groq free tier for qwen/qwen3.8-27b allows ~7000 input tokens/min and
+ * 3 images/request (~6200 tokens per request, ~1 request/min); only up to two
+ * chunks (6 images) is feasible in the exam budget.
+ */
+const GROQ_FALLBACK_MAX_IMAGES = 6;
+
+/**
  * Process-wide Gemini cooldown for the exam vision path. Once the Gemini chain
  * fails for provider reasons, walking all dead models again for every batch
  * burns the whole exam budget, so later batches go straight to Groq.
@@ -62,8 +69,9 @@ export async function generateExamVisionJson(
   options?: VisionLlmOptions
 ): Promise<VisionJsonResult> {
   const useGroq = env.EXAM_VISION_FALLBACK === 'groq';
+  const canFallbackToGroq = useGroq && images.length <= GROQ_FALLBACK_MAX_IMAGES;
 
-  if (useGroq && Date.now() < geminiCooldownUntil) {
+  if (canFallbackToGroq && Date.now() < geminiCooldownUntil) {
     return generateVisionJsonWithGroq(buildPrompt, images, timeoutMs, options);
   }
 
@@ -77,6 +85,13 @@ export async function generateExamVisionJson(
     );
   } catch (error) {
     if (!useGroq || !isProviderFailure(error)) throw error;
+    if (!canFallbackToGroq) {
+      console.warn(
+        `[exam-vision] Groq fallback skipped for ${images.length} images ` +
+          '(free tier allows ~1 request/min).'
+      );
+      throw error;
+    }
     startGeminiCooldown(error);
     const detail = (error as { hint?: unknown })?.hint ?? (error as { message?: unknown })?.message;
     console.warn(`[exam-vision] Gemini unavailable (${String(detail).slice(0, 120)}); using Groq.`);

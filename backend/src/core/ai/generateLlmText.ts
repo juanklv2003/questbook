@@ -1,6 +1,10 @@
 import { GoogleGenerativeAI, type Part } from '@google/generative-ai';
 import { GeminiFailover } from './GeminiFailover';
-import { geminiModelCandidates, isGeminiModelNotFoundError } from './geminiModels';
+import {
+  geminiModelCandidates,
+  geminiVisionModelCandidates,
+  isGeminiModelNotFoundError,
+} from './geminiModels';
 import { generateWithGroq, isGroqConfigured } from './GroqClient';
 import { QuotaExceededError } from '../errors/QuotaExceededError';
 import { ModelOverloadedError } from '../errors/ModelOverloadedError';
@@ -116,6 +120,47 @@ function sanitizeBlockReason(reason: string): string {
   return reason.replace(/\s+/g, ' ').trim().slice(0, 80);
 }
 
+class ModelTimeoutError extends Error {
+  constructor(label: string, timeoutMs: number) {
+    super(`${label} timed out after ${timeoutMs}ms`);
+    this.name = 'ModelTimeoutError';
+  }
+}
+
+/** Per-model cooldowns survive across calls so dead models are skipped cheaply. */
+const modelCooldownUntil = new Map<string, number>();
+const modelLastError = new Map<string, unknown>();
+
+function setModelCooldown(model: string, ms: number, error: unknown): void {
+  const until = Date.now() + ms;
+  const existing = modelCooldownUntil.get(model) ?? 0;
+  modelCooldownUntil.set(model, Math.max(existing, until));
+  modelLastError.set(model, error);
+}
+
+/** Per-attempt ceiling for vision calls inside the chain deadline. */
+const VISION_MODEL_ATTEMPT_TIMEOUT_MS = 45_000;
+const MISSING_MODEL_COOLDOWN_MS = 600_000;
+
+function clampCooldownMs(ms: number, minMs: number, maxMs: number): number {
+  return Math.min(maxMs, Math.max(minMs, ms));
+}
+
+function providerCooldownMs(
+  retryAfterSeconds: number | undefined,
+  fallbackMs: number,
+  minMs: number,
+  maxMs: number
+): number {
+  const ms =
+    typeof retryAfterSeconds === 'number' &&
+    Number.isFinite(retryAfterSeconds) &&
+    retryAfterSeconds > 0
+      ? retryAfterSeconds * 1000
+      : fallbackMs;
+  return clampCooldownMs(ms, minMs, maxMs);
+}
+
 function withTimeout<T>(
   promise: Promise<T>,
   timeoutMs: number,
@@ -145,7 +190,7 @@ function withTimeout<T>(
     }
 
     timer = setTimeout(() => {
-      settle(() => reject(new Error(`${label} timed out after ${timeoutMs}ms`)));
+      settle(() => reject(new ModelTimeoutError(label, timeoutMs)));
     }, timeoutMs);
     signal?.addEventListener('abort', onAbort, { once: true });
 
@@ -174,17 +219,47 @@ async function runGeminiModelChain(
   timeoutMs: number,
   maxOutputTokens: number | undefined,
   json: boolean,
-  signal?: AbortSignal
+  options: { signal?: AbortSignal; models?: string[]; attemptTimeoutMs?: number } = {}
 ): Promise<DeckLlmResult> {
-  const models = geminiModelCandidates();
+  const { signal } = options;
+  const models = options.models ?? geminiModelCandidates();
+  const deadlineAt = Date.now() + timeoutMs;
   let lastError: unknown;
   let quotaError: QuotaExceededError | undefined;
   let overloadError: ModelOverloadedError | undefined;
+  let timeoutError: ModelTimeoutError | undefined;
 
   for (const model of models) {
     // Past the deadline no further model is worth trying: each attempt costs
-    // up to `timeoutMs` of a request nobody is waiting for.
+    // up to the remaining budget of a request nobody is waiting for.
     throwIfAborted(signal);
+
+    const cooldownUntil = modelCooldownUntil.get(model) ?? 0;
+    if (cooldownUntil > Date.now()) {
+      const cachedError = modelLastError.get(model);
+      if (cachedError !== undefined) {
+        lastError = cachedError;
+        if (cachedError instanceof QuotaExceededError) {
+          quotaError = quotaError ?? cachedError;
+        } else if (cachedError instanceof ModelOverloadedError) {
+          overloadError = overloadError ?? cachedError;
+        } else if (cachedError instanceof ModelTimeoutError) {
+          timeoutError = timeoutError ?? cachedError;
+        }
+      }
+      continue;
+    }
+
+    const remaining = deadlineAt - Date.now();
+    if (remaining <= 0) {
+      timeoutError = timeoutError ?? new ModelTimeoutError('Gemini', timeoutMs);
+      break;
+    }
+    const attemptTimeoutMs = Math.max(
+      1,
+      Math.min(remaining, options.attemptTimeoutMs ?? remaining)
+    );
+
     try {
       const result = (await withTimeout(
         gemini.withFailover((client: GoogleGenerativeAI) =>
@@ -195,7 +270,7 @@ async function runGeminiModelChain(
             })
             .generateContent(content)
         ),
-        timeoutMs,
+        attemptTimeoutMs,
         'Gemini',
         signal
       )) as GeminiGenerateResult;
@@ -208,19 +283,40 @@ async function runGeminiModelChain(
       lastError = error;
       if (isAbortError(error)) throw error;
       if (error instanceof QuotaExceededError) {
+        setModelCooldown(
+          model,
+          providerCooldownMs(error.retryAfterSeconds, 120_000, 120_000, 600_000),
+          error
+        );
         quotaError = quotaError ?? error;
         console.warn(`[AI] Gemini "${model}" out of quota; trying next model.`);
         continue;
       }
       if (error instanceof ModelOverloadedError) {
+        setModelCooldown(
+          model,
+          providerCooldownMs(error.retryAfterSeconds, 60_000, 60_000, 180_000),
+          error
+        );
         overloadError = overloadError ?? error;
         console.warn(`[AI] Gemini "${model}" overloaded; trying next model.`);
+        continue;
+      }
+      if (error instanceof ModelTimeoutError) {
+        setModelCooldown(
+          model,
+          clampCooldownMs(attemptTimeoutMs * 2, 60_000, 180_000),
+          error
+        );
+        timeoutError = timeoutError ?? error;
+        console.warn(`[AI] Gemini "${model}" timed out; trying next model.`);
         continue;
       }
       if (error instanceof AppError) {
         throw error;
       }
       if (isGeminiModelNotFoundError(error)) {
+        setModelCooldown(model, MISSING_MODEL_COOLDOWN_MS, error);
         console.warn(`[AI] Gemini model "${model}" not found; trying next.`);
         continue;
       }
@@ -232,6 +328,7 @@ async function runGeminiModelChain(
   // Cuota gana a saturación porque dice cuándo vuelve a andar (resetAt real).
   if (quotaError) throw quotaError;
   if (overloadError) throw overloadError;
+  if (timeoutError) throw timeoutError;
   throw lastError instanceof Error ? lastError : new Error('No Gemini model available.');
 }
 
@@ -393,7 +490,11 @@ export async function generateVisionLlmText(
     timeoutMs,
     options?.maxTokens,
     options?.json !== false,
-    options?.signal
+    {
+      signal: options?.signal,
+      models: geminiVisionModelCandidates(),
+      attemptTimeoutMs: Math.min(timeoutMs, VISION_MODEL_ATTEMPT_TIMEOUT_MS),
+    }
   );
 }
 

@@ -211,7 +211,7 @@ export class GeminiExamGenerator implements IExamGeneratorPort {
     signal?: AbortSignal
   ): Promise<unknown[]> {
     try {
-      const { value } = await examVisionThrottle.run(
+      const { value } = await examVisionThrottle.pace(
         () =>
           generateExamVisionJson(
             this.gemini,

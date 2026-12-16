@@ -15,10 +15,35 @@ const DEFAULT_GEMINI_MODELS = [
   'gemini-3.5-flash',
 ] as const;
 
+/**
+ * Vision fallback order: lite models are the fast fallback when heavy flash is
+ * overloaded. Tested live on 2026-12-16 (16-image JSON classification in 6.7s
+ * on 3.1-flash-lite).
+ */
+const DEFAULT_GEMINI_VISION_MODELS = [
+  'gemini-2.5-flash',
+  'gemini-3.1-flash-lite',
+  'gemini-3.5-flash-lite',
+  'gemini-flash-latest',
+  'gemini-3.5-flash',
+] as const;
+
 /** Ordered list: env override first, then stable fallbacks for keys without 2.5 access. */
 export function geminiModelCandidates(): string[] {
   const configured = env.GEMINI_MODEL?.trim();
   const list = configured ? [configured, ...DEFAULT_GEMINI_MODELS] : [...DEFAULT_GEMINI_MODELS];
+  return [...new Set(list)];
+}
+
+/**
+ * Vision chain: env override first, then flash fallbacks with lite models
+ * placed right after 2.5-flash so an overloaded heavy model moves cheaply.
+ */
+export function geminiVisionModelCandidates(): string[] {
+  const configured = env.GEMINI_MODEL?.trim();
+  const list = configured
+    ? [configured, ...DEFAULT_GEMINI_VISION_MODELS]
+    : [...DEFAULT_GEMINI_VISION_MODELS];
   return [...new Set(list)];
 }
 

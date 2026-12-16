@@ -97,7 +97,7 @@ export class GeminiExamImageFilter implements IExamImageFilterPort {
     let value: unknown;
 
     try {
-      ({ value } = await examVisionThrottle.run(
+      ({ value } = await examVisionThrottle.pace(
         () =>
           generateExamVisionJson(
             this.gemini,

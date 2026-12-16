@@ -76,6 +76,25 @@ export class VisionThrottle {
   }
 
   /**
+   * Reserves one slot and runs `call` once. A provider 429/503 extends the
+   * shared hold but is rethrown immediately: the caller owns retries (model
+   * chain or fallback), so this layer never retries or sleeps after errors.
+   */
+  async pace<T>(call: () => Promise<T>, signal?: AbortSignal): Promise<T> {
+    await this.reserveSlot(signal);
+    try {
+      return await call();
+    } catch (error) {
+      const delay = retryDelayMs(error);
+      if (delay !== null) {
+        const waitMs = Math.min(delay, MAX_RETRY_WAIT_MS);
+        this.holdUntil = Math.max(this.holdUntil, Date.now() + waitMs);
+      }
+      throw error;
+    }
+  }
+
+  /**
    * Reserves the next paced slot, honoring both the spacing window and the
    * shared provider cooldown. Concurrency-safe: the slot is reserved before
    * awaiting so concurrent callers get distinct start times.

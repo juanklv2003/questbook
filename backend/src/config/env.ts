@@ -49,9 +49,9 @@ const envSchema = z.object({
   EXAM_MAX_PDF_PAGES: z.string().optional(),
   // Max characters of a written exam answer (default 2000).
   EXAM_ANSWER_MAX_CHARS: z.string().optional(),
-  // Timeout (ms) per vision/grading LLM call (default 240_000).
+  // Timeout (ms) of one vision/grading LLM call; total across the Gemini model chain (default 120_000).
   AI_EXAM_TIMEOUT_MS: z.string().optional(),
-  // Total wall-clock budget (ms) for one exam generation (default 420_000).
+  // Total wall-clock budget (ms) for one exam generation (default 600_000).
   AI_EXAM_TOTAL_TIMEOUT_MS: z.string().optional(),
   // Minimum spacing (ms) between Gemini vision calls (default 4_500).
   EXAM_VISION_MIN_INTERVAL_MS: z.string().optional(),
@@ -252,8 +252,8 @@ export const env = {
   EXAM_MAX_PDF_PAGES: clampInt(_env.data.EXAM_MAX_PDF_PAGES, 200, 1, 1000),
   /** Max characters of a written exam answer (default 2000). */
   EXAM_ANSWER_MAX_CHARS: clampInt(_env.data.EXAM_ANSWER_MAX_CHARS, 2000, 100, 10_000),
-  /** Timeout (ms) per vision/grading LLM call (default 240_000). */
-  AI_EXAM_TIMEOUT_MS: clampInt(_env.data.AI_EXAM_TIMEOUT_MS, 240_000, 15_000, 300_000),
+  /** Timeout (ms) of one vision/grading LLM call; total across the Gemini model chain (default 120_000). */
+  AI_EXAM_TIMEOUT_MS: clampInt(_env.data.AI_EXAM_TIMEOUT_MS, 120_000, 15_000, 300_000),
   /**
    * Total wall-clock budget (ms) for one exam generation (default 600_000).
    * On expiry the request answers 503 and the deadline aborts the remaining
