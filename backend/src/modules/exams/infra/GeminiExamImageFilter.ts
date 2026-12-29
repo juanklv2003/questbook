@@ -150,11 +150,12 @@ export class GeminiExamImageFilter implements IExamImageFilterPort {
       ) {
         throw error;
       }
-      throw filterFailed(
+      const detail =
         error instanceof Error
           ? error.message.replace(/\s+/g, ' ').slice(0, 160)
-          : undefined
-      );
+          : undefined;
+      console.warn('[exam-filter] vision classification failed:', detail);
+      throw filterFailed(detail);
     }
 
     const parsed = filterResponseSchema.safeParse(value);

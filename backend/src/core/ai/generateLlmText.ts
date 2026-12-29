@@ -81,12 +81,16 @@ function readCandidateText(result: GeminiGenerateResult): string {
  *
  * Shared by the deck, exam-vision and grading flows.
  */
-function llmGenerationConfig(maxOutputTokens: number | undefined, json: boolean) {
+function llmGenerationConfig(
+  maxOutputTokens: number | undefined,
+  json: boolean,
+  includeThinkingBudget = true
+) {
   return {
     temperature: 0.3,
     ...(json ? { responseMimeType: 'application/json' as const } : {}),
     ...(maxOutputTokens ? { maxOutputTokens } : {}),
-    thinkingConfig: { thinkingBudget: 0 },
+    ...(includeThinkingBudget ? { thinkingConfig: { thinkingBudget: 0 } } : {}),
   };
 }
 
@@ -125,6 +129,50 @@ class ModelTimeoutError extends Error {
     super(`${label} timed out after ${timeoutMs}ms`);
     this.name = 'ModelTimeoutError';
   }
+}
+
+/**
+ * Gemini rejects some configs (e.g. thinkingConfig on newer lite models) with an
+ * instant HTTP 400 invalid-argument error. Never dump the raw error object.
+ */
+function isInvalidArgumentError(error: unknown): boolean {
+  if (isAbortError(error)) return false;
+  if (
+    error instanceof QuotaExceededError ||
+    error instanceof ModelOverloadedError ||
+    error instanceof AppError
+  ) {
+    return false;
+  }
+  if (
+    error instanceof ModelTimeoutError ||
+    (error instanceof Error && error.name === 'ModelTimeoutError')
+  ) {
+    return false;
+  }
+
+  if (error && typeof error === 'object') {
+    const record = error as {
+      status?: unknown;
+      statusCode?: unknown;
+      response?: { status?: unknown };
+    };
+    if (
+      record.status === 400 ||
+      record.statusCode === 400 ||
+      record.response?.status === 400
+    ) {
+      return true;
+    }
+  }
+
+  const message =
+    error instanceof Error
+      ? error.message
+      : typeof error === 'string'
+        ? error
+        : '';
+  return /\[400\b|invalid[_ ]argument/i.test(message);
 }
 
 /** Per-model cooldowns survive across calls so dead models are skipped cheaply. */
@@ -260,20 +308,52 @@ async function runGeminiModelChain(
       Math.min(remaining, options.attemptTimeoutMs ?? remaining)
     );
 
-    try {
-      const result = (await withTimeout(
+    const attemptModel = (includeThinkingBudget: boolean, timeoutMsForAttempt: number) =>
+      withTimeout(
         gemini.withFailover((client: GoogleGenerativeAI) =>
           client
             .getGenerativeModel({
               model,
-              generationConfig: llmGenerationConfig(maxOutputTokens, json),
+              generationConfig: llmGenerationConfig(
+                maxOutputTokens,
+                json,
+                includeThinkingBudget
+              ),
             })
             .generateContent(content)
         ),
-        attemptTimeoutMs,
+        timeoutMsForAttempt,
         'Gemini',
         signal
-      )) as GeminiGenerateResult;
+      );
+
+    try {
+      let result: GeminiGenerateResult;
+      try {
+        result = (await attemptModel(true, attemptTimeoutMs)) as GeminiGenerateResult;
+      } catch (error) {
+        if (!isInvalidArgumentError(error)) throw error;
+        console.warn(`[AI] Gemini "${model}" rejected thinkingConfig; retrying without it.`);
+        throwIfAborted(signal);
+        const remainingAfterReject = deadlineAt - Date.now();
+        if (remainingAfterReject <= 0) {
+          throw new ModelTimeoutError('Gemini', timeoutMs);
+        }
+        const retryTimeoutMs = Math.max(
+          1,
+          Math.min(remainingAfterReject, options.attemptTimeoutMs ?? remainingAfterReject)
+        );
+        try {
+          result = (await attemptModel(false, retryTimeoutMs)) as GeminiGenerateResult;
+        } catch (retryError) {
+          if (!isInvalidArgumentError(retryError)) throw retryError;
+          lastError = retryError;
+          console.warn(
+            `[AI] Gemini "${model}" rejected the request (invalid argument); trying next model.`
+          );
+          continue;
+        }
+      }
       if (model !== models[0]) {
         console.warn(`[AI] Gemini used fallback model "${model}".`);
       }
@@ -320,6 +400,11 @@ async function runGeminiModelChain(
         console.warn(`[AI] Gemini model "${model}" not found; trying next.`);
         continue;
       }
+      const detail =
+        error instanceof Error
+          ? error.message.replace(/\s+/g, ' ').trim().slice(0, 160)
+          : 'unknown error';
+      console.warn(`[AI] Gemini "${model}" failed: ${detail}`);
       throw error;
     }
   }

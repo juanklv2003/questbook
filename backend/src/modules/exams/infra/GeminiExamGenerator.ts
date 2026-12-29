@@ -234,9 +234,10 @@ export class GeminiExamGenerator implements IExamGeneratorPort {
       ) {
         throw error;
       }
-      throw generationFailed(
-        error instanceof Error ? error.message.replace(/\s+/g, ' ').slice(0, 160) : undefined
-      );
+      const detail =
+        error instanceof Error ? error.message.replace(/\s+/g, ' ').slice(0, 160) : undefined;
+      console.warn('[exam-generate] vision batch failed:', detail);
+      throw generationFailed(detail);
     }
   }
 }
