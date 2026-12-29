@@ -43,20 +43,41 @@ function canvasModule(): CanvasModuleLike {
   return cachedCanvasModule;
 }
 
-/** Fits the image inside `MAX_EDGE_PX` on its longest edge, never upscaling. */
+/** Fits the image inside `maxEdgePx` on its longest edge, never upscaling. */
 function fitWithinMaxEdge(
   width: number,
-  height: number
+  height: number,
+  maxEdgePx: number
 ): { width: number; height: number } {
   const longestEdge = Math.max(width, height);
-  if (longestEdge <= MAX_EDGE_PX) {
+  if (longestEdge <= maxEdgePx) {
     return { width, height };
   }
 
-  const ratio = MAX_EDGE_PX / longestEdge;
+  const ratio = maxEdgePx / longestEdge;
   return {
     width: Math.max(1, Math.round(width * ratio)),
     height: Math.max(1, Math.round(height * ratio)),
+  };
+}
+
+function renderJpeg(image: CanvasImageLike, maxEdgePx: number, quality: number): ExamImage {
+  const canvas = canvasModule();
+  const { width, height } = fitWithinMaxEdge(image.width, image.height, maxEdgePx);
+  const surface = canvas.createCanvas(width, height);
+  const context = surface.getContext('2d');
+
+  // JPEG has no alpha: paint white first so transparent PNG/WEBP areas do not
+  // come out black.
+  context.fillStyle = '#ffffff';
+  context.fillRect(0, 0, width, height);
+  context.imageSmoothingEnabled = true;
+  context.imageSmoothingQuality = 'high';
+  context.drawImage(image, 0, 0, width, height);
+
+  return {
+    data: surface.toBuffer('image/jpeg', quality),
+    mimeType: 'image/jpeg',
   };
 }
 
@@ -77,20 +98,26 @@ export async function normalizeExamImage(bytes: Buffer): Promise<ExamImage> {
     throw new AppError(400, 'No se pudo leer la imagen. Verificá que el archivo no esté dañado.');
   }
 
-  const { width, height } = fitWithinMaxEdge(image.width, image.height);
-  const surface = canvas.createCanvas(width, height);
-  const context = surface.getContext('2d');
+  return renderJpeg(image, MAX_EDGE_PX, JPEG_QUALITY);
+}
 
-  // JPEG has no alpha: paint white first so transparent PNG/WEBP areas do not
-  // come out black.
-  context.fillStyle = '#ffffff';
-  context.fillRect(0, 0, width, height);
-  context.imageSmoothingEnabled = true;
-  context.imageSmoothingQuality = 'high';
-  context.drawImage(image, 0, 0, width, height);
+/**
+ * Downscales an already-normalized exam image to a smaller JPEG (longest edge
+ * <= `maxEdgePx`, never upscaling) for the vision-filter thumbnails.
+ */
+export async function downscaleExamImage(
+  image: ExamImage,
+  maxEdgePx: number,
+  quality: number
+): Promise<ExamImage> {
+  const canvas = canvasModule();
 
-  return {
-    data: surface.toBuffer('image/jpeg', JPEG_QUALITY),
-    mimeType: 'image/jpeg',
-  };
+  let decoded: CanvasImageLike;
+  try {
+    decoded = await canvas.loadImage(image.data);
+  } catch {
+    throw new Error('No se pudo decodificar la imagen para generar la miniatura.');
+  }
+
+  return renderJpeg(decoded, maxEdgePx, quality);
 }

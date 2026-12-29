@@ -10,11 +10,22 @@ import { ModelOverloadedError } from '../../../core/errors/ModelOverloadedError'
 import { QuotaExceededError } from '../../../core/errors/QuotaExceededError';
 import type { ExamImage } from '../domain/ExamImage';
 import type { FilterExamImagesResult, IExamImageFilterPort } from '../domain/IExamImageFilterPort';
+import { downscaleExamImage } from './imageNormalizer';
 
-/** One vision call classifies up to sixteen labels; halving the calls halves paced time. */
-const IMAGES_PER_CALL = 16;
+/**
+ * One vision call classifies up to six labels: every filter batch qualifies for
+ * the Groq vision fallback (`GROQ_FALLBACK_MAX_IMAGES = 6`) and each request
+ * stays small.
+ */
+const IMAGES_PER_CALL = 6;
 
-/** Sixteen labels plus the JSON envelope fit far below this. */
+/** Longest edge of the JPEG thumbnails sent to the vision filter. */
+const THUMBNAIL_MAX_EDGE_PX = 640;
+
+/** JPEG quality of the vision-filter thumbnails. */
+const THUMBNAIL_JPEG_QUALITY = 70;
+
+/** Six labels plus the JSON envelope fit far below this. */
 const MAX_OUTPUT_TOKENS = 768;
 
 /** Paced calls dominate the filter; a small pool only hides provider latency. */
@@ -51,9 +62,10 @@ function buildPrompt(count: number): string {
 /**
  * Gemini vision adapter for the photo-only gate.
  *
- * Sends images in batches of sixteen and requires exactly one classification per
- * image. A missing, extra or invalid label fails the whole exam: unlike the
- * generator, this gate must never silently drop or invent an image.
+ * Sends 640 px thumbnails in batches of six and requires exactly one
+ * classification per image; the returned photos are always the original
+ * full-size images. A missing, extra or invalid label fails the whole exam:
+ * unlike the generator, this gate must never silently drop or invent an image.
  */
 export class GeminiExamImageFilter implements IExamImageFilterPort {
   constructor(private readonly gemini: GeminiFailover) {}
@@ -64,14 +76,33 @@ export class GeminiExamImageFilter implements IExamImageFilterPort {
   ): Promise<FilterExamImagesResult> {
     if (images.length === 0) return { photos: [], rejected: 0 };
 
-    const batches = chunk(images, IMAGES_PER_CALL);
+    // Vision calls only ever see thumbnails; the returned photos stay full-size.
+    const thumbnails = await mapPool(
+      images,
+      env.EXAM_NORMALIZE_CONCURRENCY,
+      async (image) => {
+        try {
+          return await downscaleExamImage(
+            image,
+            THUMBNAIL_MAX_EDGE_PX,
+            THUMBNAIL_JPEG_QUALITY
+          );
+        } catch {
+          return image;
+        }
+      },
+      signal
+    );
+
+    const thumbnailBatches = chunk(thumbnails, IMAGES_PER_CALL);
     const labelsPerBatch = await mapPool(
-      batches,
+      thumbnailBatches,
       CONCURRENCY,
       (batch, index) => this.classifyBatch(batch, index * IMAGES_PER_CALL, signal),
       signal
     );
 
+    const batches = chunk(images, IMAGES_PER_CALL);
     const photos: ExamImage[] = [];
     let rejected = 0;
     for (let batchIndex = 0; batchIndex < batches.length; batchIndex += 1) {
